@@ -46,16 +46,7 @@ existing file and uses the same password in both database URLs.
 
 ```sh
 npm ci
-node --input-type=module <<'JS'
-import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-const values = {};
-const env = readFileSync('.env.example', 'utf8').replace(/<[a-z0-9-]+>/g, key => {
-  const size = key === '<s3-access-key-id>' ? 10 : 24;
-  return values[key] ??= randomBytes(size).toString('hex');
-});
-writeFileSync('.env', env, { flag: 'wx', mode: 0o600 });
-JS
+node scripts/create-env.mjs
 docker compose up -d --wait
 npm run db:migrate
 npm run db:test
@@ -110,6 +101,31 @@ Set `SITE_ORIGIN` to the public origin used in published links.
 Before deploying, run `npm ci` and `npm run db:migrate` once from the matching
 source revision with the target `DATABASE_URL`. Starting a replica does not
 run migrations. The image contains neither the development `.env` nor test data.
+
+### GitHub Actions and GHCR
+
+[CI](.github/workflows/ci.yml) checks pull requests with Astro diagnostics,
+unit tests, the production build, Chromium tests and a Docker smoke test.
+The runner creates disposable PostgreSQL and S3 resources with fresh credentials.
+
+The [Docker workflow](.github/workflows/docker.yml) runs the same checks before
+publishing `ghcr.io/majmoo-io/majmoo.nl` for Linux amd64 and arm64:
+
+| Git push | Image tags |
+| --- | --- |
+| `main` | `latest` and `sha-<first seven characters of the commit>` |
+| Version tag such as `v1.0.0` | `v1.0.0` and the matching `sha-…` tag |
+
+Only the publish job needs `packages: write`. It uses the repository's built-in
+`GITHUB_TOKEN`. If the package already exists, grant this repository write
+access in its Actions settings. For a private package, authenticate Docker
+to `ghcr.io` with package read access before pulling.
+
+```sh
+docker pull ghcr.io/majmoo-io/majmoo.nl:latest
+```
+
+For deployments, use a specific revision tag or digest in place of `latest`.
 
 ## Verification
 

@@ -43,7 +43,7 @@
 
 **Interfaces:** Consumes Task 1's image. Produces `ghcr.io/majmoo-io/majmoo.nl` with the release contract's tags.
 
-- [ ] Exercise the missing CI setup on a clean checkout before adding the workflows.
-- [ ] Add reusable checks, ephemeral services, container verification and a gated multi-platform publisher with narrowly scoped permissions.
-- [ ] Validate with `actionlint`, run the check commands against the isolated test resources and verify main, PR and tag handling without publishing.
-- [ ] Document triggers, tags and permissions. Commit and review all changes before publication.
+- [x] Exercise the missing CI setup on a clean checkout before adding the workflows.
+- [x] Add reusable checks, ephemeral services, container verification and a gated multi-platform publisher with narrowly scoped permissions.
+- [x] Validate with `actionlint`, run the check commands against the isolated test resources and verify main, PR and tag handling without publishing.
+- [x] Document triggers, tags and permissions. Commit and review all changes before publication.

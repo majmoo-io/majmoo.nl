@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: docker build -t majmoo:ci .
+
+      - name: Prepare disposable test services
+        run: |
+          node scripts/create-env.mjs
+          docker compose up -d --wait --wait-timeout 120
+          npm run db:test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          E2E_BUILT: '1'
+
+      - name: Smoke-test the production container
+        run: |
+          set -a
+          source .env
+          set +a
+          docker run --detach --network host --name majmoo-smoke \
+            -e DATABASE_URL="$TEST_DATABASE_URL" -e PUBLISH_TOKEN="$TEST_PUBLISH_TOKEN" \
+            -e S3_BUCKET="$TEST_S3_BUCKET" -e S3_REGION -e S3_ENDPOINT \
+            -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e SITE_ORIGIN majmoo:ci
+          trap 'docker logs majmoo-smoke; docker rm -f majmoo-smoke' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused "$SITE_ORIGIN/brand/moonrise.svg" -o /dev/null
+          curl -fsS "$SITE_ORIGIN/" | grep -F 'Agenda · Majmoo.nl' >/dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$SITE_ORIGIN/api/private/events")" = 401
+      - name: Remove disposable services
+        if: always() && hashFiles('.env') != ''
+        run: docker compose down --volumes
