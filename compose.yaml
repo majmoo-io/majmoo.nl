@@ -2,15 +2,21 @@ name: majmoo-agenda
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    entrypoint: ["/bin/sh", "/postgres.sh"]
+    command: postgres
     environment:
       POSTGRES_USER: majmoo
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_APP_PASSWORD:
+      POSTGRES_MIGRATION_PASSWORD:
+      POSTGRES_TEST_PASSWORD:
       POSTGRES_DB: majmoo
     ports:
       - "127.0.0.1:55437:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres.sh:/postgres.sh:ro
       - ./docker/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "majmoo", "-d", "majmoo"]
@@ -19,21 +25,33 @@ services:
       retries: 20
 
   silo:
-    image: pgsty/silo:RELEASE.2026-10-26T00-00-00Z
-    command: server /data
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
+    command: /bin/sh /silo.sh
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, SYS_CHROOT]
     environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+      # Older .env files used the S3 keys for Silo itself.
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}}
       MINIO_BROWSER: "off"
-      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in .env}
-      TEST_S3_BUCKET: ${TEST_S3_BUCKET:?Set TEST_S3_BUCKET in .env}
     ports:
       - "127.0.0.1:59037:9000"
     volumes:
       - silo-data:/data
+      - ./docker/silo.sh:/silo.sh:ro
       - ./docker/buckets.sh:/buckets.sh:ro
     post_start:
       - command: /bin/sh /buckets.sh
+        environment:
+          S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET in .env}
+          S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID in .env}
+          S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY in .env}
+          TEST_S3_BUCKET: ${TEST_S3_BUCKET:?Set TEST_S3_BUCKET in .env}
+          TEST_S3_ACCESS_KEY_ID: ${TEST_S3_ACCESS_KEY_ID:-}
+          TEST_S3_SECRET_ACCESS_KEY: ${TEST_S3_SECRET_ACCESS_KEY:-}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
       interval: 2s

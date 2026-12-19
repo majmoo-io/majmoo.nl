@@ -1,7 +1,10 @@
 ---
 import Agenda from '@/components/Agenda.astro';
+import { agenda } from '@/server/public-events';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
+const now = new Date();
+const listings = await agenda(Astro.url.searchParams, now, true);
 ---
 
-<Agenda past />
+<Agenda past {now} {listings} />

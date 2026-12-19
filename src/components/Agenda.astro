@@ -5,16 +5,16 @@ import EventRow from '@/components/EventRow.astro';
 import Wordmark from '@/components/Wordmark.astro';
 import Site from '@/layouts/Site.astro';
 import { agendaPath } from '@/lib/agenda-path';
-import { agenda } from '@/server/public-events';
+import type { agenda } from '@/server/public-events';
 
 interface Props {
   past: boolean;
+  now: Date;
+  listings: Awaited<ReturnType<typeof agenda>>;
 }
 
-const { past } = Astro.props;
+const { past, now, listings: { items, cities } } = Astro.props;
 const params = Astro.url.searchParams;
-const now = new Date();
-const { items, cities } = await agenda(params, now, past);
 const days = Map.groupBy(items, event => event.display.date);
 const year = now.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: dutchZone });
 const filtered = params.get('q') || params.get('stad');

@@ -16,13 +16,10 @@ async function readUpload(request: Request) {
   const body = request.body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
       received += chunk.byteLength;
-      // Drain excess bytes without buffering them so Node can reuse the connection.
-      if (received <= limit) controller.enqueue(chunk);
-    },
-    flush() {
       if (received > limit) throw new Error('Upload too large');
+      controller.enqueue(chunk);
     },
-  }));
+  }), { preventCancel: true });
   try {
     return await new Response(body, { headers: { 'Content-Type': contentType } }).formData();
   } catch {

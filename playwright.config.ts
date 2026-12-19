@@ -16,6 +16,15 @@ if (process.env.TEST_WORKER_INDEX === undefined || !process.send) {
   if (!TEST_PUBLISH_TOKEN || TEST_PUBLISH_TOKEN === PUBLISH_TOKEN) {
     throw new Error('TEST_PUBLISH_TOKEN must be separate from PUBLISH_TOKEN.');
   }
+  const { TEST_S3_ACCESS_KEY_ID, TEST_S3_SECRET_ACCESS_KEY, MINIO_ROOT_USER } = process.env;
+  if (MINIO_ROOT_USER || TEST_S3_ACCESS_KEY_ID || TEST_S3_SECRET_ACCESS_KEY) {
+    if (!TEST_S3_ACCESS_KEY_ID || !TEST_S3_SECRET_ACCESS_KEY ||
+        TEST_S3_ACCESS_KEY_ID === process.env.S3_ACCESS_KEY_ID || TEST_S3_ACCESS_KEY_ID === MINIO_ROOT_USER) {
+      throw new Error('Set separate TEST_S3_ACCESS_KEY_ID and TEST_S3_SECRET_ACCESS_KEY credentials.');
+    }
+    process.env.S3_ACCESS_KEY_ID = TEST_S3_ACCESS_KEY_ID;
+    process.env.S3_SECRET_ACCESS_KEY = TEST_S3_SECRET_ACCESS_KEY;
+  }
 
   Object.assign(process.env, {
     DATABASE_URL: databaseUrl,

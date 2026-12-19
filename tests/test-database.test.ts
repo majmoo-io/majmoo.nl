@@ -1,8 +1,47 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { testDatabaseUrl } from '../scripts/test-database';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { migrationDatabaseUrl, testDatabaseUrl } from '../scripts/test-database';
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+describe('migration database selection', () => {
+  const app = 'postgres://app@127.0.0.1:55437/majmoo';
+  const migration = 'postgres://migrate@127.0.0.1:55437/majmoo';
+
+  beforeEach(() => {
+    vi.stubEnv('DB_TARGET', undefined);
+    vi.stubEnv('DATABASE_URL', app);
+    vi.stubEnv('MIGRATION_DATABASE_URL', migration);
+  });
+
+  it('uses the migration login when available and preserves legacy URLs', () => {
+    expect(migrationDatabaseUrl()).toBe(migration);
+    vi.stubEnv('MIGRATION_DATABASE_URL', undefined);
+    expect(migrationDatabaseUrl()).toBe(app);
+  });
+
+  it.each(['host', 'hostaddr', 'port', 'dbname', 'database'])('rejects a %s override in either URL', key => {
+    vi.stubEnv('MIGRATION_DATABASE_URL', `${migration}?${key}=other`);
+    expect(migrationDatabaseUrl).toThrow(/target overrides/);
+    vi.stubEnv('MIGRATION_DATABASE_URL', migration);
+    vi.stubEnv('DATABASE_URL', `${app}?${key}=other`);
+    expect(migrationDatabaseUrl).toThrow(/target overrides/);
+  });
+
+  it('does not assume different loopback addresses reach the same server', () => {
+    vi.stubEnv('MIGRATION_DATABASE_URL', 'postgres://migrate@127.0.0.2:55437/majmoo');
+    expect(migrationDatabaseUrl).toThrow(/MIGRATION_DATABASE_URL/);
+  });
+
+  it('uses only the isolated test target for test migrations', () => {
+    vi.stubEnv('DB_TARGET', 'test');
+    vi.stubEnv('MIGRATION_DATABASE_URL', `${migration}?host=other`);
+    vi.stubEnv('TEST_DATABASE_URL', `${app}_test`);
+    expect(migrationDatabaseUrl()).toBe(`${app}_test`);
+    vi.stubEnv('TEST_DATABASE_URL', app);
+    expect(migrationDatabaseUrl).toThrow(/TEST_DATABASE_URL/);
+  });
 });
 
 describe('test database isolation', () => {

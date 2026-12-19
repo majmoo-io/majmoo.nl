@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { eventFields, eventInput } from '@/catalog/event';
 import { correct, eventChanges, EventError, findEvents, publish, withdraw } from '@/server/events';
-import { privateError, privateRoute } from '@/server/private';
+import { privateError, privateRoute, readPrivateJson } from '@/server/private';
 
 const revisionBody = z.strictObject({ revision: z.int().positive() });
 const correctionBody = revisionBody.extend({ changes: eventChanges });
@@ -24,14 +24,6 @@ function eventRoute(handler: APIRoute): APIRoute {
   });
 }
 
-async function body(request: Request) {
-  try {
-    return await request.json();
-  } catch {
-    throw new EventError(400, 'invalid_json', 'Stuur geldige JSON.');
-  }
-}
-
 function pathKey(key?: string) {
   const result = eventFields.shape.key.safeParse(key);
   if (!result.success) throw new EventError(400, 'invalid_key', 'Gebruik een geldige sleutel.', 'key');
@@ -49,18 +41,24 @@ export const GET = eventRoute(async ({ params, url }) => {
 
 export const POST = eventRoute(async ({ params, request }) => {
   if (params.key) return privateError(404, 'not_found', 'Onbekend publicatiepad.');
-  const input = eventInput.parse(await body(request), dutch);
+  const body = await readPrivateJson(request);
+  if (body instanceof Response) return body;
+  const input = eventInput.parse(body, dutch);
   return Response.json(await publish(input));
 });
 
 export const PATCH = eventRoute(async ({ params, request }) => {
   const key = pathKey(params.key);
-  const { revision, changes } = correctionBody.parse(await body(request), dutch);
+  const body = await readPrivateJson(request);
+  if (body instanceof Response) return body;
+  const { revision, changes } = correctionBody.parse(body, dutch);
   return Response.json(await correct(key, revision, changes));
 });
 
 export const DELETE = eventRoute(async ({ params, request }) => {
   const key = pathKey(params.key);
-  const { revision } = revisionBody.parse(await body(request), dutch);
+  const body = await readPrivateJson(request);
+  if (body instanceof Response) return body;
+  const { revision } = revisionBody.parse(body, dutch);
   return Response.json(await withdraw(key, revision));
 });

@@ -41,8 +41,8 @@ example, link to the exact deployed revision from the site (see section 13).
 
 Use Node 24, npm and Docker Compose 2.30+ (for `post_start`). Run these
 commands from the project root in a POSIX shell. On a fresh checkout, generate
-an ignored `.env` with random local credentials. This refuses to overwrite an
-existing file and uses the same password in both database URLs.
+an ignored `.env` with random local credentials. The generator refuses to
+overwrite an existing file.
 
 ```sh
 npm ci
@@ -54,24 +54,49 @@ npm run dev -- --host 127.0.0.1 --port 4321
 ```
 
 Open <http://127.0.0.1:4321>. The development agenda starts empty. Compose
-initialises PostgreSQL on loopback port 55437 and Silo on 59037. It creates
-the test database on first initialisation and provisions two private buckets
-via `docker/buckets.sh`. `docker compose down` stops the services and keeps
-their data; keep the same `.env` when reusing the volumes.
+initialises PostgreSQL on loopback port 55437 and Silo on 59037. Fresh setups
+use a non-admin application login, a migration login and a test login with
+access only to `majmoo_test`. Each S3 client can read, write and delete objects
+only in its own private bucket. `docker compose down` stops the services and
+keeps their data; keep the same `.env` when reusing the volumes.
 
 | Server environment | Purpose |
 | --- | --- |
-| `POSTGRES_PASSWORD`, `DATABASE_URL`, `TEST_DATABASE_URL` | Compose password and PostgreSQL URLs for `majmoo` and `majmoo_test`. |
+| `POSTGRES_PASSWORD` | Local PostgreSQL bootstrap password. |
+| `POSTGRES_APP_PASSWORD`, `POSTGRES_MIGRATION_PASSWORD`, `POSTGRES_TEST_PASSWORD` | Initial role passwords, also used in the corresponding URLs. |
+| `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `TEST_DATABASE_URL` | App and migration URLs for `majmoo`, plus the separate `majmoo_test` URL. |
 | `SITE_ORIGIN` | Origin for absolute listing URLs. Match the running server, including its port. |
 | `PUBLISH_TOKEN`, `TEST_PUBLISH_TOKEN` | Distinct bearer credentials for development and tests. |
 | `S3_ENDPOINT`, `S3_REGION` | Path-style S3 endpoint and signing region (`us-east-1` locally). |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Server credentials, also used to initialise local Silo. |
+| `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | Local Silo administrator credentials. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Application object credentials. |
+| `TEST_S3_ACCESS_KEY_ID`, `TEST_S3_SECRET_ACCESS_KEY` | Test object credentials. |
 | `S3_BUCKET`, `TEST_S3_BUCKET` | Separate private development and test buckets. |
 
 Keep `.env` private. Environment variables already set in the shell take
 precedence. After changing `src/server/schema.ts`, run
 `npm run db:generate -- --name=change_name`, review the SQL under `drizzle/`,
 then apply `npm run db:migrate` and `npm run db:test` to their respective databases.
+
+### Upgrading an existing local setup
+
+Back up the two databases and buckets. Keep the existing `.env` and run
+`docker compose up -d --wait`, `npm run db:migrate` and `npm run db:test`.
+This updates the service images while preserving the original volumes, shared
+logins and storage ownership. Fresh Silo volumes run as UID 1000.
+
+To switch an older setup to separate logins:
+
+1. Export `majmoo` and `majmoo_test` separately with `pg_dump -U majmoo
+   --no-owner --no-acl -d <database>` and mirror both buckets to a private
+   backup. Stop the old stack with `docker compose down`.
+2. Use a separate checkout with a new `.env` and a different Compose project
+   name: `docker compose -p majmoo-fresh up -d --wait`. Keep using
+   `-p majmoo-fresh` for this project.
+3. Before migrating, restore each dump using `psql -v ON_ERROR_STOP=1` as
+   `majmoo_migrate` in `majmoo` or `majmoo_test` in `majmoo_test`. Restore
+   the objects to their matching buckets, then run both migration commands.
+   Keep the old `.env` and volumes until you have verified listings and flyers.
 
 Upgrade the app and publishing client together with migrations `0004` and `0005`.
 They preserve existing event URLs and effective locations, treating blank
@@ -85,11 +110,14 @@ organisations and their event snapshots. Existing records start with no links.
 ## Docker image
 
 The [Dockerfile](Dockerfile) builds the standalone Astro server on Node 24.
-It runs as `node` on port 4321. PostgreSQL and S3 run separately.
+It installs production dependencies separately for each platform and copies
+Node and the app into a minimal glibc image without npm or a shell. The server
+runs as UID/GID 65532 on port 4321. PostgreSQL and S3 run separately.
 
 ```sh
 docker build -t majmoo:local .
-docker run --rm --env-file /path/to/majmoo.env -p 127.0.0.1:4321:4321 majmoo:local
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --env-file /path/to/majmoo.env -p 127.0.0.1:4321:4321 majmoo:local
 ```
 
 Keep the runtime file outside the checkout. Supply `DATABASE_URL`, `SITE_ORIGIN`,
@@ -99,14 +127,31 @@ from the container: `127.0.0.1` inside it points to the container itself.
 Set `SITE_ORIGIN` to the public origin used in published links.
 
 Before deploying, run `npm ci` and `npm run db:migrate` once from the matching
-source revision with the target `DATABASE_URL`. Starting a replica does not
-run migrations. The image contains neither the development `.env` nor test data.
+source revision using `MIGRATION_DATABASE_URL` for the migration role.
+Supply a separate runtime `DATABASE_URL` with only the required schema usage,
+function execution and table permissions. When both URLs are set, they must
+specify the same host, port and database.
+Scope S3 access to `GetObject`, `PutObject` and `DeleteObject` on the flyer
+bucket's objects. Without `ListBucket`, AWS S3 can report a missing original
+as access denied. A still-linked flyer then returns 503; withdrawn or
+superseded links return 404 before contacting storage. Starting a replica
+does not run migrations.
+
+The Docker health check requests a static brand asset from the local server.
+Check `/` separately for database readiness. Public database failures return
+503. The server logs a generated request ID and error category rather than
+the failed query or its parameters. At the HTTPS proxy, rate-limit
+`/api/private/` per client and cap request bodies at 12 MiB, matching the
+standalone server. This leaves room for multipart framing on 10 MiB flyers.
 
 ### GitHub Actions and GHCR
 
-[CI](.github/workflows/ci.yml) checks pull requests with Astro diagnostics,
-unit tests, the production build, Chromium tests and a Docker smoke test.
-The runner creates disposable PostgreSQL and S3 resources with fresh credentials.
+[CI](.github/workflows/ci.yml) runs `npm audit`, Astro diagnostics, unit tests,
+the production build and Chromium tests on pull requests. It builds one OCI
+archive and scans both Linux platforms with Trivy. On disposable services,
+CI applies migrations with the migration login, runs Chromium tests with
+the test login and smoke-tests both images with the restricted application
+login. High and critical findings block release.
 
 The [Docker workflow](.github/workflows/docker.yml) runs the same checks before
 publishing `ghcr.io/majmoo-io/majmoo.nl` for Linux amd64 and arm64:
@@ -116,6 +161,9 @@ publishing `ghcr.io/majmoo-io/majmoo.nl` for Linux amd64 and arm64:
 | `main` | `sha-<first seven characters of the commit>` and `latest` if still at the tip of `main` |
 | Version tag such as `v1.0.0` | `v1.0.0` and the matching `sha-…` tag |
 
+The publisher checks the archive's index digest against the CI build and
+copies both platforms to GHCR without rebuilding. CI retains the archive for
+one day. After it expires, rerun **all jobs** to rebuild and recheck it.
 Builds queue per ref. Re-running an older commit on `main` only publishes its
 revision tag. Deleting a branch or tag does not publish an image.
 
@@ -151,6 +199,11 @@ addresses (`0.0.0.0`, `::` and equivalent forms) in either database URL.
 The last command exercises the existing Node build instead of Astro dev.
 For a local build using development settings, stop the dev server and run
 `HOST=127.0.0.1 PORT=4321 node ./dist/server/entry.mjs`.
+
+The npm overrides in [package.json](package.json) select patched versions of
+`css-what` for SVGO and `esbuild` for Drizzle Kit's loader. When those tools
+adopt patched versions directly, remove the respective override and verify
+`npm audit`, the production build and the migration commands.
 
 ## Publishing over HTTP
 
@@ -227,7 +280,9 @@ event location independently: omit any unknown fields. Only copy a reference
 address when confirmed for this event. Nothing is inherited automatically.
 Blank location fields, invalid keys, unknown IDs and duplicate links
 return 422 on creation with a field and message. Missing or invalid credentials
-return 401.
+return 401. Private JSON requests are limited to 1 MiB, including streamed
+bodies. A larger payload returns 413 (`json_too_large`); malformed JSON
+returns 400 (`invalid_json`). Flyer uploads use a separate multipart limit.
 
 ### International lesson times
 

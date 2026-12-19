@@ -1,12 +1,15 @@
 ---
 import Agenda from '@/components/Agenda.astro';
 import { agendaPath } from '@/lib/agenda-path';
+import { agenda } from '@/server/public-events';
 
 const params = Astro.url.searchParams;
 if (params.get('periode') === 'afgelopen') {
   return Astro.redirect(agendaPath(true, params), 301);
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
+const now = new Date();
+const listings = await agenda(params, now, false);
 ---
 
-<Agenda past={false} />
+<Agenda past={false} {now} {listings} />

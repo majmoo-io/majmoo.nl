@@ -3,6 +3,10 @@ name: CI
 on:
   pull_request:
   workflow_call:
+    outputs:
+      digest:
+        description: OCI index checked by CI
+        value: ${{ jobs.check.outputs.digest }}
 
 permissions:
   contents: read
@@ -10,7 +14,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
     steps:
@@ -21,46 +27,82 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - run: npm audit --package-lock-only --audit-level=high
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
-      - run: docker build -t majmoo:ci .
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+          cache-image: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: image
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          outputs: type=oci,dest=${{ runner.temp }}/majmoo.tar
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Scan and load both production images
+        shell: bash
+        env:
+          TRIVY: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          archive="oci-archive:$RUNNER_TEMP/majmoo.tar"
+          skopeo inspect --raw "$archive" | jq -e '
+            [.manifests[] | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest")
+              | .platform.os + "/" + .platform.architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          # Trivy selects only the first image in a multi-platform OCI layout.
+          for arch in amd64 arm64; do
+            echo "Scanning linux/$arch"
+            dir="$RUNNER_TEMP/$arch"
+            skopeo --override-os linux --override-arch "$arch" copy --preserve-digests "$archive" "oci:$dir"
+            docker run --rm -v "$dir:/image:ro" -v trivy-cache:/root/.cache/trivy \
+              "$TRIVY" image --input /image --scanners vuln,secret --image-config-scanners secret \
+              --severity HIGH,CRITICAL --exit-code 1 --no-progress
+            skopeo copy "oci:$dir" "docker-archive:$dir.tar:majmoo:ci-$arch"
+            docker load --input "$dir.tar"
+          done
 
       - name: Prepare disposable test services
         run: |
           node scripts/create-env.mjs
           docker compose up -d --wait --wait-timeout 120
+          npm run db:migrate
           npm run db:test
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
         env:
           E2E_BUILT: '1'
 
-      - name: Smoke-test the production container
+      - name: Smoke-test both production images
         shell: bash
         run: |
           set -a
           source .env
           set +a
-          docker run --detach --network host --name majmoo-smoke \
-            -e DATABASE_URL="$TEST_DATABASE_URL" -e PUBLISH_TOKEN="$TEST_PUBLISH_TOKEN" \
-            -e S3_BUCKET="$TEST_S3_BUCKET" -e S3_REGION -e S3_ENDPOINT \
-            -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY -e SITE_ORIGIN majmoo:ci
-          trap 'docker logs majmoo-smoke; docker rm -f majmoo-smoke' EXIT
-          check() {
-            local status
-            status=$(curl -sS -w '%{http_code}' -o "$2" "$SITE_ORIGIN$3" "${@:4}")
-            if [[ "$status" != "$1" ]]; then
-              echo "Expected HTTP $1 for $3, got $status" >&2
-              return 1
-            fi
-          }
-          check 200 /dev/null /brand/moonrise.svg --retry 10 --retry-delay 1 --retry-connrefused
-          check 200 "$RUNNER_TEMP/agenda.html" /
-          grep -Fq 'Agenda · Majmoo.nl' "$RUNNER_TEMP/agenda.html"
-          check 401 /dev/null /api/private/events
-          check 200 /dev/null '/api/private/events?title=container-smoke' -H "Authorization: Bearer $TEST_PUBLISH_TOKEN"
+          for arch in amd64 arm64; do
+            bash scripts/smoke-container.sh "majmoo:ci-$arch" "$arch"
+          done
       - name: Remove disposable services
         if: always() && hashFiles('.env') != ''
         run: docker compose down --volumes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: checked-image
+          path: ${{ runner.temp }}/majmoo.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true

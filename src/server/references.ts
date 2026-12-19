@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from './db.ts';
-import { privateError, privateRoute } from './private.ts';
+import { privateError, privateRoute, readPrivateJson } from './private.ts';
 import { organisations, speakers } from './schema.ts';
 
 const text = z.string().refine(value => !value.includes('\0'), 'Ongeldig teken in de tekst.');
@@ -33,12 +33,8 @@ function notFound() {
 }
 
 async function readFields<T extends z.ZodType>(request: Request, schema: T): Promise<z.output<T> | Response> {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return privateError(400, 'invalid_json', 'Stuur geldige JSON.');
-  }
+  const body = await readPrivateJson(request);
+  if (body instanceof Response) return body;
   const result = schema.safeParse(body, { error: z.locales.nl().localeError });
   if (result.success) return result.data;
   const issue = result.error.issues[0];
