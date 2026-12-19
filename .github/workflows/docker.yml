@@ -10,10 +10,11 @@ permissions:
 
 concurrency:
   group: docker-${{ github.ref }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   ci:
+    if: ${{ !github.event.deleted }}
     uses: ./.github/workflows/ci.yml
 
   publish:
@@ -30,16 +31,23 @@ jobs:
       - name: Choose image tags
         id: image
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags="$image:sha-${GITHUB_SHA:0:7}"
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            tag=latest
+            # A queued or re-run workflow still has its original SHA.
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ "$GITHUB_SHA" == "$head" ]]; then
+              tags+=",$image:latest"
+            fi
           elif [[ "$GITHUB_REF" =~ ^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            tag="${BASH_REMATCH[1]}"
+            tags+=",$image:${BASH_REMATCH[1]}"
           else
             exit 1
           fi
-          echo "tags=$image:sha-${GITHUB_SHA:0:7},$image:$tag" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64

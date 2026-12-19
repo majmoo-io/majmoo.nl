@@ -113,8 +113,11 @@ publishing `ghcr.io/majmoo-io/majmoo.nl` for Linux amd64 and arm64:
 
 | Git push | Image tags |
 | --- | --- |
-| `main` | `latest` and `sha-<first seven characters of the commit>` |
+| `main` | `sha-<first seven characters of the commit>` and `latest` if still at the tip of `main` |
 | Version tag such as `v1.0.0` | `v1.0.0` and the matching `sha-…` tag |
+
+Builds queue per ref. Re-running an older commit on `main` only publishes its
+revision tag. Deleting a branch or tag does not publish an image.
 
 Only the publish job needs `packages: write`. It uses the repository's built-in
 `GITHUB_TOKEN`. If the package already exists, grant this repository write
