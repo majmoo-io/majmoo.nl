@@ -17,6 +17,26 @@ The `slug` field remains the UUID for
 flyer links and old `/agenda/<uuid>` bookmarks. Published bookmarks and
 `/?periode=afgelopen` redirect permanently. Both periods support `q` and `stad`.
 
+## License
+
+Copyright © 2026 Majmoo.nl contributors. The application code is free software
+under the [GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`), without warranty.
+
+If you run a modified version, prominently offer everyone who interacts with it
+over a network free access to the corresponding source for that version. For
+example, link to the exact deployed revision from the site (see section 13).
+
+- **Brand and artwork:** The software license grants no trademark rights in the
+  Majmoo.nl name or logo. All rights are reserved in the original [logo](public/brand/majmoo-mark.svg)
+  and [Moonrise illustration](public/brand/moonrise.svg), including copies in the
+  [design archive](docs/design/resonance-split/). Use your own branding and
+  artwork for an independent site unless you have permission.
+- **Event data and flyers:** The software license does not cover these materials.
+  Their respective rights holders determine the terms of reuse.
+- **Third-party materials:** See [third-party notices](THIRD_PARTY_NOTICES.md)
+  for shadcn/ui and the Manrope font.
+
 ## Local setup
 
 Use Node 24, npm and Docker Compose 2.30+ (for `post_start`). Run these
