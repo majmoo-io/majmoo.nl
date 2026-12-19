@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { labelledLink } from '../catalog/links.ts';
 import { db } from './db.ts';
 import { privateError, privateRoute, readPrivateJson } from './private.ts';
 import { organisations, speakers } from './schema.ts';
@@ -11,21 +12,12 @@ const speakerFields = z.strictObject({
   name,
   aliases: z.array(name).optional(),
 });
-const socialLink = z.strictObject({
-  label: name.trim(),
-  url: text.regex(/^https:\/\/[^\s\\]+$/i, 'Gebruik een volledige HTTPS-link.')
-    .pipe(z.url({ protocol: /^https$/, normalize: true }))
-    .refine(value => {
-      const url = URL.parse(value);
-      return url !== null && !url.username && !url.password;
-    }, 'Gebruik een link zonder inloggegevens.'),
-});
 const organisationFields = speakerFields.extend({
   address: name.nullish(),
   postalCode: name.nullish(),
   city: name.nullish(),
   description: text.nullish(),
-  socials: z.array(socialLink).optional(),
+  socials: z.array(labelledLink).optional(),
 });
 
 function notFound() {

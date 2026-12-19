@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "previously_started" boolean DEFAULT false NOT NULL;

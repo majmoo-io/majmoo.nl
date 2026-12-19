@@ -1,5 +1,6 @@
-import { and, eq, exists, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, arrayContains, eq, exists, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { languageCode, languageName } from '../catalog/languages.ts';
 import { occurrences, onDate, seriesInfo, type Details, type Occurrence, type Rule } from '../catalog/recurrence.ts';
 import { dutchSchedule, dutchZone, formatDay, shiftsDutchDay, type DisplaySchedule } from '../catalog/schedule.ts';
 import { db } from './db.ts';
@@ -40,6 +41,8 @@ function listings() {
     endDate: events.endDate, endTime: events.endTime,
     locationName: events.locationName, address: events.address, postalCode: events.postalCode, city: events.city,
     womenInPerson: events.womenInPerson, menInPerson: events.menInPerson, online: events.online,
+    livestreams: events.livestreams,
+    spokenLanguages: events.spokenLanguages,
     recurrence: events.recurrence,
     organisers: sql<Details['organisers']>`coalesce((select jsonb_agg(
       jsonb_build_object('name', ${eventOrganisers.name}, 'description', ${eventOrganisers.description},
@@ -114,20 +117,27 @@ function search(q: string) {
   ));
 }
 
-export async function agenda(params: URLSearchParams, now: Date, past: boolean): Promise<{ items: PublicEvent[]; cities: string[] }> {
+export async function agenda(params: URLSearchParams, now: Date, past: boolean) {
   const city = params.get('stad') ?? '';
+  const requested = params.get('taal');
+  const language = requested ? languageCode(requested) ?? 'und' : '';
   const q = params.get('q')?.trim().toLowerCase() ?? '';
+  const period = past ? lte(events.expiresAt, now) : gt(events.expiresAt, now);
   // A URL can contain NUL, which PostgreSQL text cannot represent.
   const filters = city.includes('\0') || q.includes('\0')
     ? sql`false`
-    : and(city ? eq(events.city, city) : undefined, search(q));
-  const [rows, locations] = await Promise.all([
-    listings().where(and(published, or(isNotNull(events.recurrence),
-      and(past ? lte(events.expiresAt, now) : gt(events.expiresAt, now), filters)))),
+    : and(city ? eq(events.city, city) : undefined, search(q),
+      language ? arrayContains(events.spokenLanguages, [language]) : undefined);
+  const [rows, locations, spoken] = await Promise.all([
+    listings().where(and(published, or(isNotNull(events.recurrence), and(period, filters)))),
     db.selectDistinct({ city: events.city }).from(events)
       .where(and(published, isNull(events.recurrence), isNotNull(events.city))),
+    db.selectDistinct({ code: sql<string>`unnest(${events.spokenLanguages})` }).from(events)
+      .where(and(published, isNull(events.recurrence), period)),
   ]);
   const cities = new Set(locations.flatMap(({ city }) => city?.trim() ? [city] : []));
+  const codes = new Set(spoken.map(({ code }) => code));
+  if (language) codes.add(language);
   const items: PublicEvent[] = [];
   for (const row of rows) {
     if (!row.recurrence) {
@@ -138,6 +148,8 @@ export async function agenda(params: URLSearchParams, now: Date, past: boolean):
     const dates = occurrences(row.recurrence, details(row, row.speakers, row.organisers), now, past);
     for (const item of past ? dates : dates.slice(0, 1)) {
       if (item.city) cities.add(item.city);
+      for (const code of item.spokenLanguages ?? []) codes.add(code);
+      if (language && !item.spokenLanguages?.includes(language)) continue;
       if (city && item.city !== city) continue;
       if (q && ![item.title, item.city, ...item.speakers].some(value => value?.toLowerCase().includes(q))) continue;
       items.push(publicEvent(row, past ? [item] : dates, past));
@@ -145,7 +157,9 @@ export async function agenda(params: URLSearchParams, now: Date, past: boolean):
   }
   items.sort((a, b) => (past ? -1 : 1) *
     (a.display.date.localeCompare(b.display.date) || a.sortAt - b.sortAt || a.slug.localeCompare(b.slug)));
-  return { items, cities: [...cities].sort((a, b) => a.localeCompare(b, 'nl')) };
+  const languages = [...codes].map(code => ({ code, name: languageName(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+  return { items, cities: [...cities].sort((a, b) => a.localeCompare(b, 'nl')), languages, language };
 }
 
 export async function bySlug(slug: string) {

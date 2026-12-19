@@ -1,5 +1,6 @@
 ---
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Languages } from 'lucide-react';
+import { languageLabel, languageList } from '@/catalog/languages';
 import { onlineOnly } from '@/catalog/location';
 import { dutchZone } from '@/catalog/schedule';
 import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
@@ -39,12 +40,32 @@ const endDay = !startTime && endDate !== date
         {location && <bdi dir="auto">{location}</bdi>}
       </p>
     )}
-    {event.repetition && <RecurrenceLabel label={event.repetition} />}
+    {(event.spokenLanguages || event.repetition) && (
+      <div class="facts">
+        {event.spokenLanguages && (
+          <p class="spoken">
+            <Languages size={15} aria-hidden="true" />
+            <span><span class="sr-only">{languageLabel(event.spokenLanguages)}: </span>{languageList(event.spokenLanguages)}</span>
+          </p>
+        )}
+        {event.repetition && <RecurrenceLabel label={event.repetition} />}
+      </div>
+    )}
   </div>
   <ArrowUpRight size={23} strokeWidth={1.8} aria-hidden="true" />
 </a>
 
 <style>
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 18px;
+  }
+
+  .spoken { display: flex; gap: 7px; text-wrap: pretty }
+  .spoken :global(svg) { flex: none; margin-top: .24em }
+
   @media (width <= 580px) {
     .event:has(.season) { grid-template-columns: 61px minmax(0, 1fr) 21px }
   }

@@ -1,5 +1,6 @@
 ---
-import { ArrowLeft, ArrowUpRight, CalendarDays, Globe, MapPin } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CalendarDays, Globe, Languages, MapPin } from 'lucide-react';
+import { languageLabel, languageList, sameLanguages } from '@/catalog/languages';
 import { location, onlineOnly } from '@/catalog/location';
 import { clockChange, formatDay } from '@/catalog/schedule';
 import Attendance from '@/components/Attendance.astro';
@@ -34,14 +35,23 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
           <h1 dir="auto">{event.title}</h1>
           {event.message ? <p class="description">{event.message}</p> : <>
           <p>{event.kind}</p>
-          {event.speakers.length > 0 && (
+          <div class="intro">
+            {event.speakers.length > 0 && (
+              <section>
+                <h2>{event.speakers.length === 1 ? 'Spreker' : 'Sprekers'}</h2>
+                <ul>
+                  {event.speakers.map(name => <li dir="auto">{name}</li>)}
+                </ul>
+              </section>
+            )}
             <section>
-              <h2>{event.speakers.length === 1 ? 'Spreker' : 'Sprekers'}</h2>
-              <ul>
-                {event.speakers.map(name => <li dir="auto">{name}</li>)}
-              </ul>
+              <h2>{languageLabel(event.spokenLanguages)}</h2>
+              <div class="detail-fact">
+                <Languages size={20} aria-hidden="true" />
+                <span class:list={{ 'text-muted-foreground': !event.spokenLanguages }}>{languageList(event.spokenLanguages)}</span>
+              </div>
             </section>
-          )}
+          </div>
           <section>
             <h2>{location(event) ? 'Tijd en locatie' : 'Datum en tijd'}</h2>
             <div class="detail-fact">
@@ -96,7 +106,7 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
               <p class="description" dir="auto">{event.description}</p>
             </section>
           )}
-          <section aria-labelledby="attendance">
+          <section class="attendance" aria-labelledby="attendance">
             <h2 id="attendance">Deelname</h2>
             <Attendance lesson={event} />
           </section>
@@ -123,6 +133,12 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
                       <div class="changed-location">
                         {onlineOnly(lesson) ? 'Alleen online' : location(lesson)
                           ? <EventAddress lesson={lesson} /> : 'Locatie nog niet bekend'}
+                      </div>
+                    )}
+                    {!sameLanguages(lesson.spokenLanguages, event.spokenLanguages) && (
+                      <div class="changed-language">
+                        <Languages size={16} aria-hidden="true" />
+                        <span>{languageLabel(lesson.spokenLanguages)}: {languageList(lesson.spokenLanguages)}</span>
                       </div>
                     )}
                     <Attendance lesson={lesson} comparedWith={event} />
@@ -174,6 +190,13 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
 </Site>
 
 <style>
+  .intro {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr));
+    column-gap: 28px;
+    text-wrap: pretty;
+  }
+
   .schedule {
     display: flex;
     flex: 1;
@@ -208,7 +231,7 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
     .time-line { column-gap: 5px }
   }
 
-  .following { container-type: inline-size }
+  .attendance, .following { container-type: inline-size }
   .following h2 .zone { font-size: inherit; margin-left: 3px }
   .following .change { font-size: 14px; margin: 0 0 8px; text-wrap: pretty }
 
@@ -229,18 +252,25 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
   .following .clock:not(.extended):not(:has(.zone)) { white-space: nowrap }
 
   .save-date {
-    grid-column: 3;
+    grid-column: -2;
     grid-row: 1;
     display: flex;
   }
 
-  .changed-location {
+  .changed-location, .changed-language {
     grid-column: 1 / -1;
     font-size: 14px;
     color: var(--muted-foreground);
   }
 
-  .following li:has(.changed-location, dl) { padding-bottom: 12px }
+  .changed-language { display: flex; gap: 7px; text-wrap: pretty }
+  .changed-language :global(svg) { flex: none; margin-top: 3px }
+  .following li:has(.changed-location, .changed-language, dl) { padding-bottom: 12px }
+
+  @container (width >= 34em) {
+    .following ul { grid-template-columns: minmax(0, max-content) max-content 1fr 44px }
+    .following .clock { grid-column: 2 / -2 }
+  }
 
   @container (width < 36em) {
     .following li:has(.extended) time, .following .extended { grid-column: 1 / 3 }

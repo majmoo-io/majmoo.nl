@@ -26,9 +26,11 @@ The publishing agent uses a private API to look up speakers and organisations, l
 ## Capabilities and Constraints
 
 - Lessons and lectures share one public agenda and have individual event pages.
+- Agents can supply one or more spoken languages per event or date. Visitors can filter by any one of them alongside city and search. The upcoming filter matches the next lesson only; archived lessons retain their own languages.
 - Agents enter the original schedule and named timezone. The site shows Dutch dates and times to everyone; each recurrence follows the organiser's local clock.
 - Visitors can open the event address in Apple Maps or Google Maps and save one displayed lesson to Google Agenda or an iCalendar file. Each organiser can supply its own labelled social links.
 - Detail pages show whether women and men can attend in person and whether online attendance is possible. Each answer can be unknown. A later lesson lists any differences from the next one.
+- Visitors can open one or more announced livestreams or channels directly from Online te volgen. Publishing agents can correct a lesson's links at any time, including on an individual archived date, without changing its attendance answers or other dates.
 - Speakers and organisations are internal collections. Organisation addresses are optional and independent of the event location.
 - Each organiser can share its own link to the same event. The first organiser supplies the agenda link and canonical URL.
 - A series appears once in the upcoming agenda. Its page shows the next lesson and up to three later confirmed dates. Past lessons keep their own dated pages.

@@ -158,18 +158,20 @@ The agenda pairs a sticky portrait with a scrolling list (0.86fr / 1.14fr, 1290p
 
 ## Shapes
 
-Clip the artwork to soft corners, switching to the smaller radius at 700px. Use a circle for the search toggle and pills for period links and submit. Keep the city selector and search field borderless.
+Clip the artwork to soft corners, switching to the smaller radius at 700px. Use a circle for the search toggle and pills for period links and submit. Keep the city and language selectors and search field borderless.
 
 ## Components
 
 - **Wordmark and scene.** Pair the rosette with Majmoo.nl, including `.nl` at the same weight. Crop the illustration at `89% bottom`. Keep the moon, mosque and path visible. Show the scene at its final size and opacity from the first frame, including on reload and navigation.
-- **Filters.** The active period stays filled. Search opens inline and focuses the field. Keep controls at least 44px tall and show a 2px mint focus outline with 3px offset.
+- **Filters.** The active period stays filled. Pair Alle steden with Alle talen, below the period links on narrow agendas. Show active choices in mint. Search opens inline and focuses the field. Keep controls at least 44px tall and show a 2px mint focus outline with 3px offset.
 - **Event row.** The whole row links to the event. Hover and keyboard focus turn the title and arrow mint. Reduced motion skips arrow movement and filter transitions.
 - **Event reader.** Put supplied speaker names first, below the title and type. Group the date and address under Tijd en locatie (Datum en tijd without a location). Follow with Beschrijving when supplied, then Deelname. Reuse the date rule for section headings.
+- **Voertaal.** Show confirmed languages by their Dutch names with Lucide Languages on a separate line below speaker and place. Let recurrence share that line when it fits. On details, put Voertaal or Voertalen beside the speakers, below them on a phone, before the schedule. Show Onbekend only in the reader. Under Volgende lessen, only flag differences from the displayed lesson.
 - **Reader actions.** Keep Zet in agenda beside the time where space allows, below it on phones. Underline the street address and open app choices on demand. Use a 44px calendar-plus target beside each later date. Put social links under their own organiser with the platform name and an outgoing arrow.
 - **Dutch time.** Use Dutch dates and times throughout. Only when online attendance is confirmed and both in-person options are explicitly ruled out, use Online on the agenda and a globe with Alleen online in the reader. Place a quiet (Nederlandse tijd) beside the time, once in the Volgende lessen heading for an online-only list, or beside just the relevant times in a mixed list. Explain a clock-change shift below that heading.
 - **Volgende lessen.** Align dates and times in shared columns, stacking the time below the date on narrow screens. Only show attendance differences for exceptional dates, aligning the answers with the times.
 - **Deelname.** Align the three answers in a second column. Pair Ja with a mint check, Nee with a muted red cross and Onbekend with a sage grey question mark. Keep the text visible and the icons decorative.
+- **Livestreams.** Beside Online te volgen: Ja, show each supplied platform as a direct, underlined mint link with an outgoing arrow and a 44px target. Start the links one column gap after the widest attendance answer, including Nee or Onbekend. Wrap below the row on phones. Keep Ja alone without links. For later dates, show changed destinations even if only the URL differs, or Link nog niet bekend when an online date lacks the main lesson's links. Use the same neutral labels in the archive.
 
 **Reuse.** The [archive](docs/design/resonance-split/README.md) retains the original layouts, SVGs, licensed font and [editable covers](docs/design/resonance-split/covers.html). [Social (1080 × 1350)](docs/design/resonance-split/social.png) is the source reference. The [OG example (1200 × 630)](docs/design/resonance-split/og-example.png) is a study. [Per-event images and sharing metadata](tasks/0002-event-link-previews.md) are deferred.
 

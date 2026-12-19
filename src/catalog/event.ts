@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { spokenLanguages } from './languages.ts';
+import { livestreams } from './links.ts';
 import { resolveSchedule, scheduleFields, validateInterval } from './schedule.ts';
 import { attendanceFields, locationField, recurrenceRule } from './recurrence.ts';
 
@@ -13,6 +15,8 @@ export const eventFields = z.strictObject({
   kind: z.enum(['Les', 'Lezing']),
   ...scheduleFields.shape,
   ...attendanceFields,
+  livestreams,
+  spokenLanguages,
   description: z.string().optional(),
   organiserIds,
   locationName: locationField.optional(),
@@ -23,13 +27,20 @@ export const eventFields = z.strictObject({
   recurrence: recurrenceRule.optional(),
 });
 
+function validateStreams(event: z.infer<typeof eventFields>, ctx: z.RefinementCtx) {
+  if (event.livestreams?.length && !event.online) {
+    ctx.addIssue({ code: 'custom', path: ['livestreams'], message: 'Livestreamlinks vereisen online deelname.' });
+  }
+}
+
 export const eventInput = eventFields
   .extend({ speakerIds: speakerIds.default([]), organiserIds: organiserIds.default([]) })
+  .superRefine(validateStreams)
   .superRefine((event, ctx) => {
     if (!ctx.issues.length) resolveSchedule(event, ctx);
   });
 
-export const seriesTemplate = eventFields.superRefine((event, ctx) => {
+export const seriesTemplate = eventFields.superRefine(validateStreams).superRefine((event, ctx) => {
   if (!ctx.issues.length) validateInterval(event, ctx);
 });
 

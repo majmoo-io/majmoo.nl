@@ -177,12 +177,13 @@ button, select {
   #filters * { transition: none }
 }
 
-/* Period, city and search */
+/* Period, city, language and search */
 .program {
+  container-type: inline-size;
   padding-top: 43px;
 }
 
-.agenda-heading, .agenda-tools, .agenda-tools nav, .city-filter, #querybar {
+.agenda-heading, .agenda-tools, .agenda-tools nav, .filter-pair, .agenda-filter, #querybar {
   display: flex;
   align-items: center;
 }
@@ -217,6 +218,8 @@ button, select {
 }
 
 .agenda-tools {
+  flex-wrap: wrap;
+  gap: 9px 18px;
   margin: 30px 0 36px;
   font-size: 14px;
   font-weight: 590;
@@ -235,7 +238,7 @@ button, select {
   color: var(--muted-foreground);
 }
 
-.agenda-tools a:hover {
+.agenda-tools a:not([aria-current]):hover {
   color: var(--foreground);
 }
 
@@ -244,15 +247,22 @@ button, select {
   color: var(--primary-foreground);
 }
 
-.city-filter {
-  gap: 8px;
-  min-width: 0;
+.filter-pair {
+  max-width: 100%;
+  flex-wrap: wrap;
+  column-gap: 24px;
 }
 
-.city-filter > svg { flex: none }
-.city-filter [data-slot="native-select-wrapper"] { min-width: 0 }
+.agenda-filter {
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
 
-.city-filter select {
+.agenda-filter > svg { flex: none }
+.agenda-filter [data-slot="native-select-wrapper"] { min-width: 0 }
+
+.agenda-filter select {
   field-sizing: content;
   width: auto;
   max-width: 100%;
@@ -265,18 +275,19 @@ button, select {
   text-overflow: ellipsis;
 }
 
-.city-filter [data-slot="native-select-icon"] {
+.agenda-filter [data-slot="native-select-icon"] {
   right: 0;
   width: 15px;
   color: inherit;
 }
 
-.city-filter option {
+.agenda-filter option {
   color: var(--foreground);
   background: var(--background);
 }
 
-.city-filter:hover, .back:hover, .empty a:hover {
+.agenda-filter:has(option:checked:not([value=""])),
+.agenda-filter:hover, .back:hover, .empty a:hover {
   color: var(--primary);
 }
 
@@ -532,10 +543,9 @@ button, select {
   .landscape img { width: 114% }
   .landscape p { margin: 6% 0 0 5% }
   .agenda-heading h1 { font-size: 35px }
-  .agenda-tools { margin-bottom: 25px; font-size: 13px }
-  .agenda-tools a { padding-inline: 12px }
-  .city-filter > svg { display: none }
-  .city-filter select { padding-right: 20px }
+  .agenda-tools { margin-top: 14px; font-size: 13px }
+  .agenda-filter { gap: 7px }
+  .agenda-filter select { padding-right: 20px }
   .event {
     grid-template-columns: 49px minmax(0, 1fr) 21px;
     gap: 12px;
@@ -550,8 +560,12 @@ button, select {
 }
 
 @media (max-width: 365px) {
-  .agenda-tools nav { gap: 6px }
-  .agenda-tools a { padding-inline: 7px }
-  .city-filter { font-size: 12px }
+  .agenda-filter { font-size: 12px; gap: 5px }
   .detail .masthead { padding-block: 12px }
+}
+
+@container (width < 550px) {
+  .agenda-tools { flex-direction: column; align-items: stretch; margin-bottom: 18px }
+  .filter-pair { column-gap: 14px; justify-content: space-between }
+  #querybar { margin-top: 0 }
 }

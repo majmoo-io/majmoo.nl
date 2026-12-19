@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { eventFields, eventInput, seriesTemplate, type EventInput } from '../catalog/event.ts';
-import { createSeries, editSeries, onDate, seriesChanges, seriesInfo } from '../catalog/recurrence.ts';
+import { sameLanguages } from '../catalog/languages.ts';
+import { createSeries, editSeries, onDate, seriesChanges, seriesInfo, setLessonLivestreams } from '../catalog/recurrence.ts';
 import { bounds, dutchZone } from '../catalog/schedule.ts';
 import { db, type Transaction } from './db.ts';
 import { activePaths, reservePaths } from './event-paths.ts';
@@ -24,10 +25,14 @@ export const eventChanges = eventFields.omit({ key: true }).extend({
   address: fields.address.nullable(),
   postalCode: fields.postalCode.nullable(),
   city: fields.city.nullable(),
+  lessonDate: fields.date,
   recurrence: seriesChanges,
   confirm: z.literal(true),
   stop: z.literal(true),
-}).partial().refine(changes => Object.keys(changes).length > 0, 'Geef een wijziging op.');
+}).partial().refine(changes => Object.keys(changes).length > 0, 'Geef een wijziging op.')
+  .refine(changes => changes.lessonDate === undefined ||
+    (changes.livestreams !== undefined && Object.keys(changes).length === 2),
+  { path: ['lessonDate'], message: 'Geef bij een lesdatum alleen livestreamlinks op.' });
 
 export type EventChanges = z.infer<typeof eventChanges>;
 
@@ -76,6 +81,8 @@ function eventValues(input: EventInput, anchorBounds?: Pick<EventRow, 'sortAt' |
     locationName: input.locationName ?? null, address: input.address ?? null,
     postalCode: input.postalCode ?? null, city: input.city ?? null,
     womenInPerson: input.womenInPerson ?? null, menInPerson: input.menInPerson ?? null, online: input.online ?? null,
+    livestreams: input.livestreams ?? [],
+    spokenLanguages: input.spokenLanguages ?? null,
     ...(anchorBounds ?? bounds(input)),
   };
 }
@@ -144,12 +151,18 @@ export async function reviseEvent(
 
 export async function correct(key: string, revision: number, changes: EventChanges): Promise<Receipt> {
   return reviseEvent(key, revision, async (tx, current) => {
-    const { recurrence, confirm, stop, ...edits } = changes;
-    if (!current.recurrence && (recurrence || confirm || stop)) invalid('recurrence', 'Dit is geen lessenreeks.');
+    const { recurrence, confirm, stop, lessonDate, ...edits } = changes;
+    if (!current.recurrence && (recurrence || confirm || stop || lessonDate)) invalid('recurrence', 'Dit is geen lessenreeks.');
     const presenters = await tx.select().from(eventSpeakers)
       .where(eq(eventSpeakers.eventKey, key)).orderBy(eventSpeakers.position);
     const hosts = await tx.select().from(eventOrganisers)
       .where(eq(eventOrganisers.eventKey, key)).orderBy(eventOrganisers.position);
+    const now = new Date();
+    const before = details(current, presenters.map(row => row.name),
+      hosts.map(({ name, description, socials }) => ({ name, description, socials })));
+    if (lessonDate && current.recurrence && edits.livestreams) {
+      return { recurrence: setLessonLivestreams(current.recurrence, before, lessonDate, edits.livestreams, now) };
+    }
     const organiserIds = hosts.map(row => row.organisationId);
     const merged = {
       key, title: current.title, kind: current.kind, description: current.description,
@@ -157,13 +170,18 @@ export async function correct(key: string, revision: number, changes: EventChang
       endDate: current.endDate, endTime: current.endTime,
       locationName: current.locationName, address: current.address, postalCode: current.postalCode,
       womenInPerson: current.womenInPerson, menInPerson: current.menInPerson, online: current.online,
+      livestreams: edits.online === false || edits.online === null ? [] : current.livestreams,
+      spokenLanguages: current.spokenLanguages,
       city: current.city, speakerIds: presenters.map(row => row.speakerId), organiserIds,
       ...edits,
     };
-    const now = new Date();
-    if (!current.recurrence && current.sortAt <= now) {
+    const previouslyStarted = !current.recurrence && (current.previouslyStarted || current.sortAt <= now);
+    if (previouslyStarted) {
       for (const field of ['womenInPerson', 'menInPerson', 'online'] as const) {
         if (merged[field] !== current[field]) invalid(field, 'Deelname kan na aanvang niet meer worden gewijzigd.');
+      }
+      if (!sameLanguages(merged.spokenLanguages, current.spokenLanguages)) {
+        invalid('spokenLanguages', 'De voertaal kan na aanvang niet meer worden gewijzigd.');
       }
     }
     const historicalAnchor = current.recurrence && current.sortAt <= now;
@@ -173,16 +191,14 @@ export async function correct(key: string, revision: number, changes: EventChang
     });
     const values = eventValues(input, historicalAnchor
       ? { sortAt: current.sortAt, expiresAt: current.expiresAt } : undefined);
-    const series = current.recurrence && editSeries(current.recurrence, details(current,
-      presenters.map(row => row.name), hosts.map(({ name, description, socials }) => ({ name, description, socials }))),
-      details(values), { recurrence, confirm, stop }, now);
+    const series = current.recurrence && editSeries(current.recurrence, before, details(values), { recurrence, confirm, stop }, now);
     if (changes.organiserIds !== undefined) await linkOrganisers(tx, input, organiserIds);
     if (changes.speakerIds !== undefined) {
       const names = await speakerSnapshots(tx, key, input.speakerIds);
       await tx.delete(eventSpeakers).where(eq(eventSpeakers.eventKey, key));
       if (names.length) await tx.insert(eventSpeakers).values(names);
     }
-    return { ...values, recurrence: series };
+    return { ...values, previouslyStarted, recurrence: series };
   });
 }
 
@@ -206,6 +222,8 @@ export async function findEvents(title?: string, date?: string, status?: string)
     speakerIds: sql<string[]>`array${ids}`, organiserIds: sql<string[]>`array${organisers}`,
     locationName: events.locationName, address: events.address, postalCode: events.postalCode, city: events.city,
     womenInPerson: events.womenInPerson, menInPerson: events.menInPerson, online: events.online,
+    livestreams: events.livestreams,
+    spokenLanguages: events.spokenLanguages,
   }).from(events).where(and(
     title ? sql`strpos(lower(${events.title}), lower(${title})) > 0` : undefined,
     date ? or(eq(events.date, date), isNotNull(events.recurrence)) : undefined,
@@ -216,9 +234,11 @@ export async function findEvents(title?: string, date?: string, status?: string)
     const listing = { ...row, ...receipt({ ...row, paths }) };
     if (!recurrence) return [listing];
     const template = details({ ...row, description: null });
-    if (date && !onDate(recurrence, template, date)) return [];
+    const lesson = date ? onDate(recurrence, template, date) : undefined;
+    if (date && !lesson) return [];
     const info = seriesInfo(recurrence, template, now);
     if (status && status !== info.seriesStatus) return [];
-    return [{ ...listing, recurrence: recurrence.rule, ...info }];
+    return [{ ...listing, recurrence: recurrence.rule, ...info,
+      ...(lesson && { lessonLivestreams: lesson.livestreams ?? [] }) }];
   });
 }

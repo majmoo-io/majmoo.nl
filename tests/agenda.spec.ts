@@ -128,6 +128,115 @@ test('old archive links redirect directly to the filtered archive', async ({ req
   expect(unfiltered.headers().location).toBe('/afgelopen');
 });
 
+test('filter by spoken language, city and search together across periods', async ({ request, page }) => {
+  const term = randomUUID();
+  const data = { date: '2099-01-01', city: 'Rotterdam' };
+  const listing = await createEvent(request, { ...data, title: `Gebed ${term}`, spokenLanguages: ['nl', 'ar'],
+    speakerIds: [await speaker(request, 'Yusuf Idrissi')] });
+  await createEvent(request, { ...data, title: `Arabisch vanaf het begin ${term}`, spokenLanguages: ['nl'] });
+  await createEvent(request, { ...data, title: `Onbekende voertaal ${term}` });
+  await createEvent(request, { ...data, title: `Andere stad ${term}`, city: 'Leiden', spokenLanguages: ['ar'] });
+  await createEvent(request, { ...data, title: `Eerdere lezing ${term}`, date: '2000-01-01', spokenLanguages: ['ar'] });
+
+  await page.goto(`/?q=${term}`);
+  const language = page.getByRole('combobox', { name: 'Kies een voertaal' });
+  const rows = page.locator('a.event');
+  await expect(rows).toHaveCount(4);
+  const unknown = rows.filter({ hasText: 'Onbekende voertaal' });
+  await expect(unknown).not.toHaveAccessibleName(/Voertaal:/);
+  await expect(unknown.locator('svg.lucide-languages')).toHaveCount(0);
+  await expect(language.locator('option:checked')).toHaveText('Alle talen');
+  await language.selectOption({ label: 'Nederlands' });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: 'Arabisch vanaf' })).toContainText('Nederlands');
+  await language.selectOption({ label: 'Arabisch' });
+  await expect(rows.filter({ hasText: 'Arabisch vanaf' })).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Kies een stad' }).selectOption('Rotterdam');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAccessibleName(/Yusuf Idrissi.*Rotterdam.*Voertalen: Nederlands en Arabisch/);
+  await rows.click();
+  await expect(page).toHaveURL(listing.url);
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Spreker', 'Voertalen', 'Tijd en locatie', 'Deelname']);
+  await expect(page.getByText('Nederlands en Arabisch', { exact: true })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('link', { name: 'Afgelopen' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Eerdere lezing');
+  await expect(language).toHaveValue('ar');
+  await expect(page.getByRole('searchbox')).toHaveValue(term);
+  await expect(page.getByRole('combobox', { name: 'Kies een stad' })).toHaveValue('Rotterdam');
+  await page.getByRole('link', { name: 'Aankomend' }).click();
+  await expect(language).toHaveValue('ar');
+  await expect(rows).toHaveCount(1);
+});
+
+test('language aliases match the same listings and give one filter choice', async ({ request }) => {
+  const title = `Voertaal ${randomUUID()}`;
+  const one = await createEvent(request, { title, date: '2099-01-01', spokenLanguages: ['tw'] });
+  const series = await createEvent(request, { title, date: '2099-01-02', spokenLanguages: ['twi'],
+    recurrence: { frequency: 'weekly' } });
+  for (const taal of ['tw', 'twi', 'ak']) {
+    const result = await agenda(new URLSearchParams({ q: title, taal }), new Date(), false);
+    expect(result.items.map(item => item.slug)).toEqual([one.slug, series.slug]);
+    expect(result.languages.filter(option => option.name === 'Akan')).toEqual([{ name: 'Akan', code: 'ak' }]);
+  }
+});
+
+test('a language with no matches remains selected and can be cleared without a city or query', async ({ page }) => {
+  const now = new Date();
+  const params = new URLSearchParams({ q: randomUUID() });
+  const periods = await Promise.all([false, true].map(past => agenda(params, now, past)));
+  const used = new Set(periods.flatMap(period => period.languages.map(option => option.code)));
+  const candidates = { haw: 'Hawaïaans', eo: 'Esperanto', iu: 'Inuktitut', kl: 'Groenlands', fj: 'Fijisch' };
+  const unused = Object.entries(candidates).find(([code]) => !used.has(code));
+  if (!unused) throw new Error('No unused test language in this catalog.');
+  const [code, name] = unused;
+  await page.goto(`/?taal=${code}`);
+  const language = page.getByRole('combobox', { name: 'Kies een voertaal' });
+  await expect(language.locator('option:checked')).toHaveText(name);
+  await expect(page.locator('a.event')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Afgelopen' }).click();
+  await expect(language).toHaveValue(code);
+  await expect(page.locator('a.event')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Wis filters' }).click();
+  await expect(page).toHaveURL('/afgelopen');
+  await expect(language).toHaveValue('');
+});
+
+test('a series matches only the next language and each archive date uses its own list', async ({ request, page }) => {
+  const title = `Reeks ${randomUUID()}`;
+  const item = await createEvent(request, { title, date: '2099-01-01', kind: 'Les', spokenLanguages: ['tr'],
+    recurrence: { frequency: 'weekly', exceptions: [
+      { date: '2099-01-01', moveTo: '2099-01-02', spokenLanguages: ['ar', 'zgh', 'nl'] },
+      { date: '2099-01-08', spokenLanguages: ['ar', 'zgh', 'nl'] },
+      { date: '2099-01-15', spokenLanguages: null },
+    ] } });
+  const query = (taal: string) => new URLSearchParams({ q: title, taal });
+  await page.goto(`/?${query('tr')}`);
+  const rows = page.locator('a.event');
+  await expect(rows).toHaveCount(0);
+  await page.goto(`/?${query('zgh')}`);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Arabisch, Standaard Marokkaanse Tamazight en Nederlands');
+  await expect(rows).toContainText('Wekelijks');
+  await checkWidths(page);
+  await rows.click();
+  await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText('Voertalen');
+  const later = page.locator('.following li');
+  await expect(later.nth(0)).not.toContainText(/Voertaal|Voertalen/);
+  await expect(later.nth(1)).toContainText('Voertaal: Onbekend');
+  await expect(later.nth(2)).toContainText('Voertaal: Turks');
+  await checkWidths(page);
+
+  const now = new Date('2099-01-24T12:00Z');
+  const archive = async (taal: string) => (await agenda(query(taal), now, true)).items.map(event => event.date);
+  expect(await archive('nl')).toEqual(['2099-01-08', '2099-01-02']);
+  expect(await archive('tr')).toEqual(['2099-01-22']);
+  const dated = await byPath(new URL(item.url).pathname, '2099-01-02', now);
+  expect(dated?.event.spokenLanguages).toEqual(['ar', 'zgh', 'nl']);
+});
+
 test('browse by period, search and city', async ({ request, page }) => {
   const term = randomUUID();
   const city = `Delft ${term}`;
@@ -193,6 +302,44 @@ test('browse by period, search and city', async ({ request, page }) => {
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
+  test('livestream links open directly in the advertised order for hybrid and online-only lessons', async ({ request, page }) => {
+    const livestreams = [
+      { label: 'YouTube', url: 'https://www.youtube.com/watch?v=voorbeeld&t=1' },
+      { label: 'Telegram', url: 'https://t.me/voorbeeld' },
+      { label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' },
+    ];
+    const listing = await createEvent(request, { date: '2099-01-01', city: 'Leiden', online: true,
+      womenInPerson: true, livestreams });
+    await page.goto(listing.url);
+    const attendance = page.getByRole('region', { name: 'Deelname' });
+    const links = attendance.getByRole('link');
+    await expect(links).toHaveText(['YouTube', 'Telegram', 'Mixlr']);
+    await links.first().focus();
+    for (const [index, link] of livestreams.entries()) {
+      if (index) await page.keyboard.press('Tab');
+      await expect(links.nth(index)).toBeFocused();
+      await expect(links.nth(index)).toHaveAttribute('href', link.url);
+    }
+    await page.setViewportSize({ width: 320, height: 800 });
+    const labels = attendance.locator('dt');
+    expect(await labels.evaluateAll(nodes => nodes.every(node =>
+      node.clientHeight <= Math.ceil(parseFloat(getComputedStyle(node).lineHeight))))).toBe(true);
+    expect(await links.evaluateAll(nodes => nodes.every(a => a.clientHeight >= 44 && a.clientWidth >= 44))).toBe(true);
+    const long = { label: 'Uitzending'.repeat(10), url: 'https://example.org/kanaal' };
+    const online = await createEvent(request, { date: '2099-01-01', online: true,
+      womenInPerson: false, menInPerson: false, livestreams: [long] });
+    await page.goto(online.url);
+    await expect(page.getByText('Alleen online', { exact: true })).toBeVisible();
+    await expect(links).toHaveText([long.label]);
+    await expect(links).toHaveAttribute('href', long.url);
+    await checkWidths(page);
+    const org = await organisation(request, 'De Bron', { socials: livestreams });
+    const unknown = await createEvent(request, { date: '2099-01-01', online: true, organiserIds: [org.id] });
+    await page.goto(unknown.url);
+    await expect(attendance.locator('dd')).toHaveText(['Onbekend', 'Onbekend', 'Ja']);
+    await expect(links).toHaveCount(0);
+  });
+
   test('detail actions open the displayed address and save the selected lesson by keyboard', async ({ request, page }) => {
     const listing = await createEvent(request, {
       date: '2099-01-01', startTime: '19:30', endTime: '21:00', description: 'Neem een schrift mee.',
@@ -203,7 +350,7 @@ test.describe('without JavaScript', () => {
     });
     await page.goto(listing.url);
     await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-      'Spreker', 'Tijd en locatie', 'Beschrijving', 'Deelname', 'Volgende lessen',
+      'Spreker', 'Voertaal', 'Tijd en locatie', 'Beschrijving', 'Deelname', 'Volgende lessen',
     ]);
     const button = (name: RegExp) => page.getByRole('button', { name });
     const link = (name: RegExp) => page.getByRole('link', { name });
@@ -283,7 +430,8 @@ test.describe('without JavaScript', () => {
     const listing = await createEvent(request, { date: '2099-04-04', description: '   ' });
     await page.goto(listing.url);
     const main = page.getByRole('main');
-    await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Datum en tijd', 'Deelname']);
+    await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Voertaal', 'Datum en tijd', 'Deelname']);
+    await expect(main.locator('section').first()).toContainText('Onbekend');
     await expect(main.getByRole('button')).toHaveCount(1);
     const past = await createEvent(request, { date: '2000-01-01', city: 'Leiden' });
     await page.goto(past.url);
@@ -306,17 +454,21 @@ test.describe('without JavaScript', () => {
     await expect(page).toHaveURL('/afgelopen');
   });
 
-  test('submit filters and follow a listing with the keyboard', async ({ request, page }) => {
+  test('submit language and city filters and follow a listing with the keyboard', async ({ request, page }) => {
     const city = `Utrecht ${randomUUID()}`;
     const title = 'Avondles';
-    const listing = await createEvent(request, { title, date: '2099-12-19', city });
+    const listing = await createEvent(request, { title, date: '2099-12-19', city, spokenLanguages: ['nl'] });
+    await createEvent(request, { title, date: '2099-12-19', city, spokenLanguages: ['ar'] });
     await page.goto('/');
-    await page.getByRole('combobox').selectOption(city);
+    await page.getByRole('combobox', { name: 'Kies een stad' }).selectOption(city);
+    await expect(page.getByRole('combobox', { name: 'Kies een voertaal' })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Kies een voertaal' }).selectOption('nl');
     await page.getByRole('searchbox').fill(title);
     await page.getByRole('button', { name: 'Zoeken' }).click();
     const link = page.getByRole('link', { name: new RegExp(city) });
     await expect(link).toBeVisible();
     expect(new URL(page.url()).searchParams.get('stad')).toBe(city);
+    expect(new URL(page.url()).searchParams.get('taal')).toBe('nl');
     await link.focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(listing.url);
@@ -574,6 +726,67 @@ test('attendance stays visible with three unknown answers, then shows each confi
   await checkWidths(page);
 });
 
+test('later livestreams only show differences, even when only the URL changes', async ({ request, page }) => {
+  const channel = { label: 'YouTube', url: 'https://www.youtube.com/@voorbeeld/live' };
+  const special = { ...channel, url: 'https://www.youtube.com/watch?v=les2' };
+  const item = await createEvent(request, { date: '2099-01-01', timeZone: 'Asia/Tokyo', startTime: '01:00',
+    online: true, livestreams: [channel],
+    recurrence: { frequency: 'weekly', exceptions: [
+      { date: '2099-01-08', livestreams: [special], menInPerson: true },
+      { date: '2099-01-15', livestreams: [] },
+    ] } });
+  await page.goto(item.url);
+  await expect(page.getByRole('region', { name: 'Deelname' }).getByRole('link')).toHaveAttribute('href', channel.url);
+  const later = page.locator('.following li');
+  await expect(later.nth(0).locator('dt')).toHaveText(['Mannen op locatie', 'Online te volgen']);
+  await expect(later.nth(0).getByRole('link', { name: 'YouTube' })).toHaveAttribute('href', special.url);
+  await expect(page.getByRole('link', { name: /^YouTube/ })).toHaveCount(2);
+  await expect(page.getByRole('link', { name: /YouTube.*31 december 2098/ })).toHaveAttribute('href', channel.url);
+  await expect(page.getByRole('link', { name: /YouTube.*7 januari 2099/ })).toHaveAttribute('href', special.url);
+  await expect(later.getByText('Link nog niet bekend')).toHaveCount(1);
+  await expect(later.nth(1)).toContainText(/Online te volgen.*Ja.*Link nog niet bekend/s);
+  await expect(later.nth(2).locator('dl')).toHaveCount(0);
+  const aligned = () => page.locator('dt').evaluateAll(labels => labels.every(label =>
+    Math.abs(label.getBoundingClientRect().top - label.nextElementSibling!.getBoundingClientRect().top) < 2));
+  expect(await aligned()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await aligned()).toBe(true);
+  await checkWidths(page);
+  const edited = await agent(request, 'PATCH', `events/${item.key}`, { revision: 1,
+    changes: { recurrence: { exceptions: [{ date: '2099-01-22', online: false }] } } });
+  expect(edited.status()).toBe(200);
+  await page.reload();
+  await expect(later.nth(2).locator('dd')).toHaveText(['Nee']);
+  await expect(later.nth(2).locator('dl a')).toHaveCount(0);
+});
+
+test('archived livestream corrections stay on the moved date of a finished series', async ({ request, page }) => {
+  const title = `Opname ${randomUUID()}`;
+  const channel = { label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' };
+  const item = await createEvent(request, { title, date: '2021-01-06', city: 'Utrecht', online: true,
+    livestreams: [channel], recurrence: { frequency: 'weekly', weeks: 2 } });
+  const lessonDate = '2021-01-07';
+  await db.update(events).set({ recurrence: sql`${events.recurrence} || jsonb_build_object(
+    'publishedAt', ${Date.parse('2021-01-01T10:00Z')}::bigint,
+    'rule', '{"frequency":"weekly","weeks":2,"exceptions":[{"date":"2021-01-06","moveTo":"2021-01-07","city":"Leiden"}]}'::jsonb)` })
+    .where(eq(events.key, item.key));
+  const replacement = { label: 'Telegram', url: 'https://t.me/voorbeeld/42' };
+  const response = await agent(request, 'PATCH', `events/${item.key}`, { revision: 1,
+    changes: { lessonDate, livestreams: [replacement] } });
+  expect(response.status()).toBe(200);
+  const lookup = await agent(request, 'GET', `events?${new URLSearchParams({ title, date: lessonDate })}`);
+  expect(await lookup.json()).toMatchObject([{ seriesStatus: 'ended', livestreams: [channel], lessonLivestreams: [replacement] }]);
+  await page.goto(`${item.url}/${lessonDate}`);
+  const streams = page.getByRole('region', { name: 'Deelname' }).getByRole('link');
+  await expect(streams).toHaveAttribute('href', replacement.url);
+  await expect(page.getByRole('main')).toContainText('Leiden');
+  await page.goto(`${item.url}/2021-01-13`);
+  await expect(streams).toHaveAttribute('href', channel.url);
+  await page.goto(item.url);
+  await expect(page.getByRole('main')).toContainText('Deze lessenreeks is afgelopen.');
+  await expect(page.getByRole('link', { name: /Telegram|Mixlr/ })).toHaveCount(0);
+});
+
 test('series appears once, with its actual city and three subsequent lessons', async ({ request, page }) => {
   const title = `Reeks ${randomUUID()}`;
   const listing = await createEvent(request, { title, kind: 'Les', date: '2099-01-01', startTime: '20:00', city: 'Utrecht',
@@ -698,7 +911,7 @@ test('organisation socials stay with the right co-organiser until explicitly ref
   await expect(second).toBeVisible();
 });
 
-test('a paused series retains dated archive links and organisation socials through a change of organiser', async ({ request, page }) => {
+test('a paused series retains dated archive links, unknown languages and organisation socials through a change of organiser', async ({ request, page }) => {
   const title = `Cursus ${randomUUID()}`;
   const a = await organisation(request, 'De oude naam', {
     socials: [{ label: 'YouTube', url: 'https://www.youtube.com/@oud' }],
@@ -715,6 +928,7 @@ test('a paused series retains dated archive links and organisation socials throu
   expect(await pending.json()).toContainEqual(expect.objectContaining({ key: item.key, nextDate: null }));
   await page.goto(item.url);
   await expect(page.getByRole('main')).toContainText('De volgende les is nog niet bevestigd.');
+  await expect(page.getByRole('heading', { name: /Voertaal/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Zet in agenda/ })).toHaveCount(0);
   const attendance = page.getByRole('region', { name: 'Deelname' });
   await expect(attendance).toHaveCount(0);
@@ -733,7 +947,7 @@ test('a paused series retains dated archive links and organisation socials throu
   const path = `events/${item.key}`;
   const correction = await agent(request, 'PATCH', path, {
     revision: 1, changes: { organiserIds: [b.id], city: 'Gouda', title: 'Nieuwe reeks', confirm: true,
-      womenInPerson: null, menInPerson: false, online: true },
+      womenInPerson: null, menInPerson: false, online: true, spokenLanguages: ['en'] },
   });
   expect(correction.status()).toBe(200);
   const old = await request.get(`${item.url}/${date}`, { maxRedirects: 0 });
@@ -743,12 +957,14 @@ test('a paused series retains dated archive links and organisation socials throu
   await page.reload();
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', `https://majmoo.nl${current}/${date}`);
   await expect(page.getByRole('main')).toContainText(/Cursus.*Haarlem.*De oude naam/s);
+  await expect(page.locator('section').first()).toContainText(/Voertaal.*Onbekend/s);
   const channel = page.getByRole('link', { name: /YouTube/ });
   await expect(channel).toHaveAttribute('href', 'https://www.youtube.com/@oud');
   await expect(attendance.locator('dd')).toHaveText(['Ja', 'Onbekend', 'Nee']);
   await page.goto(item.urls[1]);
   await expect(channel).toHaveCount(0);
   await expect(page.getByRole('main')).toContainText(/Nieuwe reeks.*Gouda/s);
+  await expect(page.locator('section').first()).toContainText(/Voertaal.*Engels/s);
   await expect(attendance.locator('dd')).toHaveText(['Onbekend', 'Nee', 'Ja']);
   expect((await agent(request, 'PATCH', path, { revision: 2, changes: { stop: true } })).ok()).toBe(true);
   await page.reload();

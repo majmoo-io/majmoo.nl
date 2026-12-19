@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "livestreams" jsonb DEFAULT '[]'::jsonb NOT NULL;

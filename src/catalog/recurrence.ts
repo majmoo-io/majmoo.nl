@@ -1,5 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { z } from 'zod';
+import { spokenLanguages } from './languages.ts';
+import { livestreams, type LabelledLink } from './links.ts';
 import { bounds, dutchZone, type Schedule } from './schedule.ts';
 
 const day = z.iso.date().refine(value => !value.startsWith('0000-'));
@@ -16,6 +18,8 @@ const changes = z.strictObject({
   locationName: locationField.nullish(), address: locationField.nullish(),
   postalCode: locationField.nullish(), city: locationField.nullish(),
   ...attendanceFields,
+  livestreams,
+  spokenLanguages,
 }).refine(value => Object.keys(value).length > 1, 'Geef een wijziging op.');
 const exception = z.union([z.strictObject({ date: day, cancelled: z.literal(true) }), changes]);
 const policy = z.strictObject({
@@ -36,12 +40,13 @@ export const seriesChanges = policy.extend({
 
 export type Rule = z.infer<typeof recurrenceRule>;
 type Actions = { recurrence?: z.infer<typeof seriesChanges>; confirm?: true; stop?: true };
-export type SocialLink = { label: string; url: string };
 export type Details = Schedule & {
   title: string; kind: 'Les' | 'Lezing'; description?: string;
   locationName?: string; address?: string; postalCode?: string; city?: string;
   womenInPerson?: boolean; menInPerson?: boolean; online?: boolean;
-  speakers: string[]; organisers: { name: string; description: string | null; socials?: SocialLink[] }[];
+  livestreams?: LabelledLink[];
+  spokenLanguages?: string[];
+  speakers: string[]; organisers: { name: string; description: string | null; socials?: LabelledLink[] }[];
 };
 export type Occurrence = Details & { originalDate: string; sortAt: number; expiresAt: number };
 export type Series = {
@@ -115,6 +120,8 @@ function occurrence(details: Details, originalDate: string, change?: z.infer<typ
   for (const field of ['womenInPerson', 'menInPerson', 'online'] as const) {
     if (change?.[field] !== undefined) effective[field] = change[field] ?? undefined;
   }
+  if (change?.spokenLanguages !== undefined) effective.spokenLanguages = change.spokenLanguages ?? undefined;
+  effective.livestreams = effective.online ? change?.livestreams ?? details.livestreams : undefined;
   const { sortAt, expiresAt } = bounds(effective);
   return { ...effective, originalDate, sortAt: sortAt.getTime(), expiresAt: expiresAt.getTime() };
 }
@@ -148,6 +155,7 @@ function validate(series: Series, details: Details, now: Date, changed: string[]
     }
     actual.add(date);
     const item = occurrence(details, e.date, e);
+    if (e.livestreams?.length && !item.online) invalid('Livestreamlinks vereisen online deelname.');
     if (changed.includes(e.date) && item.sortAt <= now.getTime()) invalid('Kies een toekomstige les.');
   }
 }
@@ -250,6 +258,25 @@ export function onDate(series: Series, details: Details, date: string) {
   return series.history.find(item => item.date === date) ?? generate(series, details, date, date, []).next().value;
 }
 
+export function setLessonLivestreams(
+  series: Series, details: Details, date: string, links: LabelledLink[], now: Date,
+): Series {
+  const lesson = onDate(series, details, date);
+  if (!lesson) invalid('Op deze datum is er geen les.');
+  if (!lesson.online) invalid('Deze les is niet online te volgen.');
+  if (lesson.sortAt <= now.getTime()) {
+    const history = started(series, details, now).map(item =>
+      item.date === date ? { ...item, livestreams: links } : item);
+    return { ...series, history };
+  }
+
+  const exceptions = new Map(series.rule.exceptions?.map(e => [e.date, e]));
+  const original = lesson.originalDate;
+  const previous = exceptions.get(original);
+  exceptions.set(original, { date: original, ...previous, livestreams: links });
+  return { ...series, rule: { ...series.rule, exceptions: [...exceptions.values()] } };
+}
+
 // A publisher can still lift a break, reset a cancellation or confirm before
 // the last actual start. A moved lesson no longer runs on its original date.
 function scheduled(series: Series, includeCancelled = false): Series {
@@ -291,6 +318,14 @@ export function editSeries(series: Series, before: Details, after: Details, acti
   const { exceptions: updates = [], ...policy } = recurrence ?? {};
   const exceptions = new Map(series.rule.exceptions?.map(e => [e.date, e]));
   const history = started(series, before, now);
+  if (before.online && !after.online) {
+    const frozen = new Set(history.map(item => item.originalDate));
+    for (const [date, e] of exceptions) {
+      if (!frozen.has(date) && 'livestreams' in e && e.livestreams?.length && e.online === undefined) {
+        exceptions.set(date, { ...e, livestreams: [] });
+      }
+    }
+  }
   const missed = new Set(series.missed);
   // A zone correction may cross midnight. Inspect the dates on both sides
   // of the edit, including lessons hidden by a break or confirmation cutoff.

@@ -1,9 +1,11 @@
 ---
-import { CircleCheck, CircleQuestionMark, CircleX } from 'lucide-react';
+import { ArrowUpRight, CircleCheck, CircleQuestionMark, CircleX } from 'lucide-react';
+import { sameLivestreams } from '@/catalog/links';
 import type { Details } from '@/catalog/recurrence';
+import { formatDay, type DisplaySchedule } from '@/catalog/schedule';
 
 interface Props {
-  lesson: Details;
+  lesson: Details & { display: DisplaySchedule };
   comparedWith?: Details;
 }
 
@@ -18,7 +20,11 @@ const answers = {
   no: { Icon: CircleX, text: 'Nee' },
   unknown: { Icon: CircleQuestionMark, text: 'Onbekend' },
 };
-const rows = options.filter(([key]) => !comparedWith || lesson[key] !== comparedWith[key]);
+const streams = lesson.online ? lesson.livestreams ?? [] : [];
+const { date } = lesson.display;
+const streamDate = streams.length ? `${formatDay(date)} ${date.slice(0, 4)}` : '';
+const changed = comparedWith && !sameLivestreams(streams, comparedWith.livestreams);
+const rows = options.filter(([key]) => !comparedWith || lesson[key] !== comparedWith[key] || (key === 'online' && changed));
 ---
 
 {rows.length > 0 && (
@@ -28,10 +34,19 @@ const rows = options.filter(([key]) => !comparedWith || lesson[key] !== compared
       const status = value === undefined ? 'unknown' : value ? 'yes' : 'no';
       const { Icon, text } = answers[status];
       return (
-        <>
+        <div>
           <dt>{label}</dt>
           <dd class={status}><Icon size={17} aria-hidden="true" />{text}</dd>
-        </>
+          {key === 'online' && value && (streams.length > 0 ? (
+            <dd class="streams">
+              {streams.map(({ label, url }) => (
+                <a href={url} aria-label={`${label}: ${streamDate}`}>
+                  <bdi>{label}</bdi><ArrowUpRight size={15} aria-hidden="true" />
+                </a>
+              ))}
+            </dd>
+          ) : changed && <dd class="missing">Link nog niet bekend</dd>)}
+        </div>
       );
     })}
   </dl>
@@ -40,9 +55,16 @@ const rows = options.filter(([key]) => !comparedWith || lesson[key] !== compared
 <style>
   dl {
     display: grid;
-    grid-template-columns: minmax(0, 11em) max-content;
+    grid-template-columns: minmax(0, 11rem) minmax(max-content, 1fr);
     gap: 8px 18px;
-    align-items: center;
+  }
+
+  dl > div {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: start;
+    row-gap: 8px;
   }
 
   dd {
@@ -55,16 +77,66 @@ const rows = options.filter(([key]) => !comparedWith || lesson[key] !== compared
 
   .yes { color: var(--primary) }
   .no { color: #e8a6a1 }
+  dt + dd { grid-area: 1 / 2; width: max-content }
 
   .changes {
     grid-column: 1 / -1;
-    grid-template-columns: subgrid;
-    column-gap: normal;
     margin-top: 5px;
     row-gap: 5px;
     font-size: 14px;
     color: var(--muted-foreground);
   }
 
-  .changes dd { grid-column: 2 / -1 }
+  .streams, .missing {
+    grid-column: 1 / -1;
+    contain: inline-size;
+  }
+
+  .streams {
+    flex-wrap: wrap;
+    gap: 0 20px;
+    margin-block: -6px;
+    color: var(--primary);
+    font-weight: 590;
+    font-size: 15px;
+  }
+
+  .changes .streams { font-size: inherit }
+  .missing { font-weight: 470 }
+
+  .streams a {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    max-width: 100%;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  }
+
+  .streams a :global(svg) { flex: none }
+  .streams a:is(:hover, :focus-visible) {
+    color: var(--foreground);
+    text-decoration-color: currentColor;
+  }
+
+  @container (width >= 34em) {
+    dl:not(.changes) {
+      grid-template-columns: minmax(0, 11rem) max-content minmax(0, 1fr);
+    }
+
+    .changes {
+      grid-template-columns: subgrid;
+      column-gap: normal;
+    }
+
+    .streams, .missing {
+      grid-area: 1 / 3 / 2 / -1;
+    }
+
+    .streams { margin-block: -9px }
+  }
 </style>

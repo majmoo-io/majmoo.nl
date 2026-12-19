@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventInput } from '../src/catalog/event';
 import {
-  createSeries, editSeries, occurrences, seriesInfo, type Details, type Rule,
+  createSeries, editSeries, occurrences, onDate, seriesInfo, setLessonLivestreams, type Details, type Rule,
 } from '../src/catalog/recurrence';
 
 const start = new Date('2027-01-01T10:00:00Z');
@@ -10,10 +10,148 @@ const lesson: Details = {
   city: 'Rotterdam', speakers: ['Ali'], organisers: [{ name: 'De Bron', description: null }],
 };
 const weekly: Rule = { frequency: 'weekly' };
+const youtube = [{ label: 'YouTube', url: 'https://youtube.com/@voorbeeld/live' }];
+const mixlr = [{ label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }];
 const dates = (rule: Rule, details = lesson) =>
   occurrences(createSeries(rule, details, start), details, start, false).map(o => o.date);
 
 describe('recurring lessons', () => {
+  it('livestreams require online, normalize HTTPS links and reject duplicates', () => {
+    const data = { key: 'lesson', date: lesson.date, kind: 'Les', title: 'Les', online: true };
+    const raw = { label: ' Mixlr ', url: 'https://MIXLR.com' };
+    const parsed = eventInput.parse({ ...data, livestreams: [raw] });
+    expect(parsed.livestreams).toEqual([{ label: 'Mixlr', url: 'https://mixlr.com/' }]);
+    for (const online of [undefined, null, false]) {
+      expect(eventInput.safeParse({ ...data, online, livestreams: [raw] }).success).toBe(false);
+    }
+    for (const livestreams of [null, 'Mixlr', [{ ...raw, label: ' ' }], [{ ...raw, url: 'http://mixlr.com' }],
+      [{ ...raw, url: 'https://user:pass@mixlr.com' }], [raw, { label: 'Dubbel', url: 'https://mixlr.com/' }]]) {
+      expect(eventInput.safeParse({ ...data, livestreams }).success).toBe(false);
+      expect(eventInput.safeParse({ ...data, recurrence: {
+        ...weekly, exceptions: [{ date: lesson.date, livestreams }],
+      } }).success).toBe(false);
+    }
+  });
+
+  it.each(['Kanaal\uD83D', '\u200B', '\u2066 \u200F', '\uFE0F'])(
+    'rejects malformed or invisible livestream names on events and exceptions: %j', label => {
+      const base = { key: 'lesson', date: lesson.date, kind: 'Les', title: 'Les', online: true };
+      const livestreams = [{ label, url: 'https://example.org/live' }];
+      expect(eventInput.safeParse({ ...base, livestreams }).success).toBe(false);
+      expect(eventInput.safeParse({ ...base, recurrence: {
+        ...weekly, exceptions: [{ date: lesson.date, livestreams }],
+      } }).success).toBe(false);
+    },
+  );
+
+  it('livestreams follow the actual lesson through moves, overrides, reset and late corrections', () => {
+    const before = { ...lesson, online: true, livestreams: youtube };
+    const series = createSeries({ ...weekly, exceptions: [
+      { date: lesson.date, moveTo: '2027-01-07', city: 'Leiden', startTime: '20:00' },
+      { date: '2027-01-13', livestreams: [] }, { date: '2027-01-20', online: false },
+      { date: '2027-01-27', online: null },
+    ] }, before, start);
+    const moved = '2027-01-07';
+    const [first, cleared, offline, unknown] = occurrences(series, before, start, false);
+    expect(first).toMatchObject({ date: moved, livestreams: youtube });
+    for (const item of [cleared, offline, unknown]) expect(item.livestreams ?? []).toEqual([]);
+    expect(() => setLessonLivestreams(series, before, lesson.date, mixlr, start)).toThrow();
+    expect(() => setLessonLivestreams(series, before, offline.date, mixlr, start)).toThrow();
+    const future = setLessonLivestreams(series, before, moved, mixlr, start);
+    expect(onDate(future, before, moved)).toEqual({ ...first, livestreams: mixlr });
+    const during = new Date('2027-01-07T19:05Z');
+    const live = setLessonLivestreams(future, before, moved, [], during);
+    expect(occurrences(live, before, during, false)[0]).toEqual({ ...first, livestreams: [] });
+    const now = new Date('2027-01-08T10:00Z');
+    const after = { ...before, title: 'Nieuwe reeks', livestreams: mixlr };
+    const edited = editSeries(live, before, after, {
+      recurrence: { exceptions: [{ date: cleared.originalDate, reset: true }] },
+    }, now);
+    expect(onDate(edited, after, moved)).toEqual({ ...first, livestreams: [] });
+    expect(onDate(edited, after, cleared.date)?.livestreams).toEqual(mixlr);
+    const stopped = editSeries(edited, after, after, { stop: true }, now);
+    const corrected = setLessonLivestreams(stopped, after, moved, youtube, now);
+    expect(occurrences(corrected, after, now, true)).toEqual([{ ...first, livestreams: youtube }]);
+    expect(seriesInfo(corrected, after, now).seriesStatus).toBe('stopped');
+    expect(() => setLessonLivestreams(stopped, after, cleared.date, youtube, now)).toThrow();
+  });
+
+  it.each(['ended', 'awaiting_confirmation'] as const)('corrects only real livestream dates when %s', status => {
+    const base = { ...lesson, online: true };
+    const rule = status === 'ended' ? { weeks: 4 } : { confirmEveryMonths: 1 };
+    const series = createSeries({ ...weekly, ...rule, exceptions: [
+      { date: '2027-01-13', cancelled: true },
+    ] }, base, start);
+    const now = new Date('2027-03-01T10:00Z');
+    const original = occurrences(series, base, now, true);
+    const dates = ['2027-01-06', '2027-01-20', '2027-01-27'];
+    if (status === 'awaiting_confirmation') dates.push('2027-02-03');
+    expect(original.map(item => item.date)).toEqual(dates);
+    const updated = setLessonLivestreams(series, base, '2027-01-20', mixlr, now);
+    expect(occurrences(updated, base, now, true)).toEqual([
+      original[0], { ...original[1], livestreams: mixlr }, ...original.slice(2),
+    ]);
+    expect(seriesInfo(updated, base, now).seriesStatus).toBe(status);
+    for (const date of ['2027-01-13', '2027-02-10']) {
+      expect(() => setLessonLivestreams(updated, base, date, mixlr, now)).toThrow();
+    }
+  });
+
+  it('disabling a series clears livestreams on dates that inherit online attendance', () => {
+    const base = { ...lesson, online: true, livestreams: youtube };
+    const series = createSeries({ ...weekly, exceptions: [
+      { date: lesson.date, livestreams: mixlr }, { date: '2027-01-13', online: true, livestreams: mixlr },
+    ] }, base, start);
+    const offline = { ...lesson, online: false };
+    const disabled = editSeries(series, base, offline, {}, start);
+    const enabled = editSeries(disabled, offline, { ...lesson, online: true }, {}, start);
+    const [first, second] = occurrences(enabled, { ...lesson, online: true }, start, false);
+    expect(first.livestreams ?? []).toEqual([]);
+    expect(second.livestreams).toEqual(mixlr);
+    expect(() => createSeries({ ...weekly, exceptions: [{ date: lesson.date, livestreams: mixlr }] },
+      offline, start)).toThrow();
+  });
+
+  it('normalizes spoken languages in order, including date exceptions, without accepting aliases twice', () => {
+    const data = { key: 'lesson', date: lesson.date, kind: 'Les', title: 'Les' };
+    const input = eventInput.parse({ ...data, spokenLanguages: ['NLD', 'AR', 'prs'],
+      recurrence: { ...weekly, exceptions: [{ date: lesson.date, spokenLanguages: ['RIF', 'eng'] }] } });
+    expect(input.spokenLanguages).toEqual(['nl', 'ar', 'prs']);
+    expect(input.recurrence?.exceptions).toEqual([{ date: lesson.date, spokenLanguages: ['rif', 'en'] }]);
+    for (const spokenLanguages of [[], 'nl', [null], [''], ['xx'], ['nl-NL'], ['root'], ['en\n'],
+      ['mis'], ['mul'], ['und'], ['zxx'], ['nl', 'NLD'], ['prs', 'drw']]) {
+      expect(eventInput.safeParse({ ...data, spokenLanguages }).success, JSON.stringify(spokenLanguages)).toBe(false);
+    }
+  });
+
+  it.each([['tw', 'twi', 'ak'], ['bh', 'bih', 'bho']])(
+    'treats %s and %s as the same spoken language', (short, long, canonical) => {
+      const data = { key: 'lesson', date: lesson.date, kind: 'Les', title: 'Les' };
+      expect(eventInput.safeParse({ ...data, spokenLanguages: [short, long] }).success).toBe(false);
+      for (const code of [short, long]) {
+        expect(eventInput.parse({ ...data, spokenLanguages: [code] }).spokenLanguages).toEqual([canonical]);
+      }
+    },
+  );
+
+  it('freezes the languages of a moved date and lets later lessons clear or reset their languages', () => {
+    const before = { ...lesson, spokenLanguages: ['nl'] };
+    const series = createSeries({ ...weekly, exceptions: [
+      { date: lesson.date, moveTo: '2027-01-07', spokenLanguages: ['ar', 'tr'] },
+      { date: '2027-01-13', spokenLanguages: null },
+      { date: '2027-01-20', spokenLanguages: ['nl'] },
+    ] }, before, start);
+    const now = new Date('2027-01-08T10:00Z');
+    const after = { ...before, spokenLanguages: ['en'] };
+    const edited = editSeries(series, before, after, {
+      recurrence: { exceptions: [{ date: '2027-01-20', reset: true }] },
+    }, now);
+    expect(occurrences(edited, after, now, true)[0]).toMatchObject({ date: '2027-01-07', spokenLanguages: ['ar', 'tr'] });
+    const [unknown, reset] = occurrences(edited, after, now, false);
+    expect(unknown.spokenLanguages).toBeUndefined();
+    expect(reset.spokenLanguages).toEqual(['en']);
+  });
+
   it('skips only gaps in the source zone and resolves each later wall time afresh', () => {
     const ny = { ...lesson, date: '2027-03-07', startTime: '02:30', timeZone: 'America/New_York' };
     const series = createSeries(weekly, ny, start);

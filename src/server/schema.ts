@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { Series, SocialLink } from '../catalog/recurrence.ts';
+import type { LabelledLink } from '../catalog/links.ts';
+import type { Series } from '../catalog/recurrence.ts';
 import {
   boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core';
@@ -21,7 +22,7 @@ export const organisations = pgTable('organisations', {
   postalCode: text('postal_code'),
   city: text(),
   description: text(),
-  socials: jsonb().$type<SocialLink[]>().notNull().default([]),
+  socials: jsonb().$type<LabelledLink[]>().notNull().default([]),
 });
 
 export const events = pgTable('events', {
@@ -40,10 +41,13 @@ export const events = pgTable('events', {
   endTime: text('end_time'),
   sortAt: timestamp('sort_at', { withTimezone: true }).notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  previouslyStarted: boolean('previously_started').notNull().default(false),
   recurrence: jsonb().$type<Series>(),
   womenInPerson: boolean('women_in_person'),
   menInPerson: boolean('men_in_person'),
   online: boolean(),
+  livestreams: jsonb().$type<LabelledLink[]>().notNull().default([]),
+  spokenLanguages: text('spoken_languages').array(),
   locationName: text('location_name'),
   address: text(),
   postalCode: text('postal_code'),
@@ -72,7 +76,7 @@ export const eventOrganisers = pgTable('event_organisers', {
   position: integer().notNull(),
   name: text().notNull(),
   description: text(),
-  socials: jsonb().$type<SocialLink[]>().notNull().default([]),
+  socials: jsonb().$type<LabelledLink[]>().notNull().default([]),
 }, table => [
   primaryKey({ columns: [table.eventKey, table.organisationId] }),
   unique().on(table.eventKey, table.position),

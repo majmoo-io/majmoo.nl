@@ -8,7 +8,7 @@ import { agent, createEvent, organisation } from './agent.ts';
 const emptyDetails = {
   timeZone: 'Europe/Amsterdam', startTime: null, endTime: null, endDate: null,
   locationName: null, address: null, postalCode: null, city: null, organiserIds: [],
-  womenInPerson: null, menInPerson: null, online: null,
+  womenInPerson: null, menInPerson: null, online: null, spokenLanguages: null, livestreams: [],
 };
 
 async function find(request: APIRequestContext, title: string, date = '') {
@@ -77,6 +77,124 @@ test('international series lookup uses the actual organiser date after moving a 
   expect((await find(request, title, '2099-01-02'))[0]).toMatchObject({
     date: '2099-01-01', timeZone: 'Asia/Tokyo', nextDate: '2099-01-02', startTime: '01:00',
   });
+});
+
+test('livestreams require online and survive retries and unrelated edits until cleared', async ({ request }) => {
+  const data = { key: randomUUID(), title: `Stream ${randomUUID()}`, date: '2099-01-01', kind: 'Les' } as const;
+  const channel = { label: 'YouTube', url: 'https://youtube.com/@voorbeeld/live' };
+  const links = [channel, { label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }];
+  const post = (values: object) => agent(request, 'POST', 'events', { ...data, ...values });
+  await invalid(await post({ livestreams: links }), 'livestreams');
+  await invalid(await post({ online: true, livestreams: [channel, channel] }), 'livestreams');
+  await invalid(await post({ online: true, livestreams: [{ ...channel, url: 'javascript:alert(1)' }] }), 'livestreams.0.url');
+  await invalid(await post({ online: true, livestreams: [{ ...channel, label: 'Kanaal\uD83D' }] }), 'livestreams.0.label');
+  const item = await createEvent(request, { ...data, online: true, livestreams: links });
+  expect(await createEvent(request, data)).toEqual(item);
+  const patch = (revision: number, changes: object) =>
+    agent(request, 'PATCH', `events/${item.key}`, { revision, changes });
+  expect((await patch(1, { city: 'Delft' })).status()).toBe(200);
+  expect((await find(request, data.title))[0]).toMatchObject({ revision: 2, livestreams: links });
+  expect((await patch(1, { livestreams: [] })).status()).toBe(409);
+  expect((await patch(2, { online: null })).status()).toBe(200);
+  await invalid(await patch(3, { livestreams: links }), 'livestreams');
+  expect((await patch(3, { online: true })).status()).toBe(200);
+  expect((await snapshotOf(item.key)).livestreams).toEqual([]);
+});
+
+test('archived one-off livestreams remain editable without unlocking attendance', async ({ request }) => {
+  const item = await createEvent(request, { date: '2021-01-01', online: true });
+  const links = [{ label: 'Telegram', url: 'https://t.me/voorbeeld' }];
+  const patch = (revision: number, changes: object) =>
+    agent(request, 'PATCH', `events/${item.key}`, { revision, changes });
+  expect((await patch(1, { livestreams: links })).status()).toBe(200);
+  expect((await snapshotOf(item.key)).livestreams).toEqual(links);
+  await invalid(await patch(2, { online: false, livestreams: [] }), 'online');
+  expect((await patch(2, { livestreams: [] })).status()).toBe(200);
+  expect(await snapshotOf(item.key)).toMatchObject({ revision: 3, livestreams: [], online: true });
+});
+
+test('a dated livestream correction keeps a move and separates lookup from the series default', async ({ request }) => {
+  const title = `Stream ${randomUUID()}`;
+  const date = '2099-01-01', lessonDate = '2099-01-02';
+  const links = [{ label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }];
+  const replacement = [{ label: 'Telegram', url: 'https://t.me/voorbeeld' }];
+  const move = { date, moveTo: lessonDate, city: 'Leiden' };
+  const item = await createEvent(request, { title, date, online: true, livestreams: links,
+    recurrence: { frequency: 'weekly', exceptions: [move] } });
+  const patch = (revision: number, changes: object) =>
+    agent(request, 'PATCH', `events/${item.key}`, { revision, changes });
+  const changes = { lessonDate, livestreams: replacement };
+  for (const wrong of [{ ...changes, online: false }, { lessonDate }, { ...changes, lessonDate: date },
+    { ...changes, lessonDate: '2099-01-03' }, { ...changes, stop: true }]) {
+    expect((await patch(1, wrong)).status()).toBe(422);
+  }
+  expect((await patch(1, changes)).status()).toBe(200);
+  expect((await patch(1, changes)).status()).toBe(409);
+  expect((await find(request, title, lessonDate))[0]).toMatchObject({
+    revision: 2, livestreams: links, lessonLivestreams: replacement,
+    recurrence: { exceptions: [{ ...move, livestreams: replacement }] },
+  });
+  expect((await find(request, title, '2099-01-08'))[0].lessonLivestreams).toEqual(links);
+  expect((await patch(2, { lessonDate, livestreams: [] })).status()).toBe(200);
+  expect((await find(request, title, lessonDate))[0].lessonLivestreams).toEqual([]);
+  expect((await agent(request, 'DELETE', `events/${item.key}`, { revision: 3 })).status()).toBe(200);
+  expect((await patch(4, changes)).status()).toBe(409);
+});
+
+test('spoken languages survive retries and unrelated changes, and can be replaced or cleared', async ({ request }) => {
+  const data = { key: randomUUID(), title: `Voertaal ${randomUUID()}`, date: '2099-01-01', kind: 'Les' } as const;
+  await invalid(await agent(request, 'POST', 'events', { ...data, spokenLanguages: [] }), 'spokenLanguages');
+  await invalid(await agent(request, 'POST', 'events', { ...data, spokenLanguages: ['mul'] }), 'spokenLanguages.0');
+  const item = await createEvent(request, { ...data, spokenLanguages: ['NLD', 'ar', 'prs'] });
+  expect(await createEvent(request, { ...data, spokenLanguages: ['tr'] })).toEqual(item);
+  const patch = (revision: number, changes: object) =>
+    agent(request, 'PATCH', `events/${item.key}`, { revision, changes });
+  const read = async () => (await find(request, data.title))[0];
+  await invalid(await patch(1, { spokenLanguages: ['nl', 'NLD'] }), 'changes.spokenLanguages');
+  expect((await patch(1, { city: 'Leiden' })).status()).toBe(200);
+  expect(await read()).toMatchObject({ url: item.url, spokenLanguages: ['nl', 'ar', 'prs'] });
+  expect((await patch(2, { spokenLanguages: ['RIF'] })).status()).toBe(200);
+  expect((await patch(2, { spokenLanguages: null })).status()).toBe(409);
+  expect(await read()).toMatchObject({ revision: 3, spokenLanguages: ['rif'] });
+  expect((await patch(3, { spokenLanguages: null })).status()).toBe(200);
+  expect(await read()).toMatchObject({ revision: 4, spokenLanguages: null });
+});
+
+test('a started one-off accepts only an equivalent ordered language list', async ({ request }) => {
+  const item = await createEvent(request, { date: '2021-01-15', spokenLanguages: ['ar', 'nl'] });
+  const patch = (changes: object) => agent(request, 'PATCH', `events/${item.key}`, { revision: 1, changes });
+  await invalid(await patch({ spokenLanguages: ['nl', 'ar'] }), 'spokenLanguages');
+  await invalid(await patch({ spokenLanguages: null, date: '2099-01-01' }), 'spokenLanguages');
+  expect((await patch({ spokenLanguages: ['ARA', 'NL'], city: 'Delft' })).status()).toBe(200);
+  expect(await snapshotOf(item.key)).toMatchObject({ spokenLanguages: ['ar', 'nl'], city: 'Delft' });
+});
+
+test('rescheduling a started one-off cannot unlock language or attendance changes', async ({ request }) => {
+  const date = '2021-01-15';
+  const item = await createEvent(request, { date, spokenLanguages: ['ar'], online: false });
+  const patch = (revision: number, changes: object) =>
+    agent(request, 'PATCH', `events/${item.key}`, { revision, changes });
+  expect(await (await patch(1, { date: '2099-01-15' })).json()).toEqual({ ...item, revision: 2 });
+  await invalid(await patch(2, { date, spokenLanguages: ['nl'] }), 'spokenLanguages');
+  await invalid(await patch(2, { online: true }), 'online');
+  expect((await patch(2, { city: 'Leiden', spokenLanguages: ['ARA'] })).status()).toBe(200);
+  await invalid(await patch(3, { spokenLanguages: null }), 'spokenLanguages');
+  expect(await snapshotOf(item.key)).toMatchObject({
+    revision: 3, date: '2099-01-15', city: 'Leiden', spokenLanguages: ['ar'], online: false,
+  });
+});
+
+test('series lookup keeps the language default separate from corrected date exceptions', async ({ request }) => {
+  const title = `Voertaal ${randomUUID()}`;
+  const item = await createEvent(request, { title, date: '2099-01-01', spokenLanguages: ['tr'],
+    recurrence: { frequency: 'weekly', exceptions: [{ date: '2099-01-08', spokenLanguages: null }] } });
+  const patch = (spokenLanguages: string[]) => agent(request, 'PATCH', `events/${item.key}`, { revision: 1,
+    changes: { recurrence: { exceptions: [{ date: '2099-01-01', spokenLanguages }] } } });
+  expect((await patch(['nl', 'dut'])).status()).toBe(422);
+  expect((await patch(['nl', 'ARA'])).status()).toBe(200);
+  expect((await find(request, title))[0]).toMatchObject({ spokenLanguages: ['tr'], recurrence: { exceptions: [
+    { date: '2099-01-08', spokenLanguages: null }, { date: '2099-01-01', spokenLanguages: ['nl', 'ar'] },
+  ] } });
 });
 
 test('attendance answers are independent, clearable and never inferred from the address', async ({ request }) => {

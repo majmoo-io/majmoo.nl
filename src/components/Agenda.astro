@@ -13,11 +13,11 @@ interface Props {
   listings: Awaited<ReturnType<typeof agenda>>;
 }
 
-const { past, now, listings: { items, cities } } = Astro.props;
+const { past, now, listings: { items, cities, languages, language } } = Astro.props;
 const params = Astro.url.searchParams;
 const days = Map.groupBy(items, event => event.display.date);
 const year = now.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: dutchZone });
-const filtered = params.get('q') || params.get('stad');
+const filtered = params.get('q') || params.get('stad') || language;
 ---
 
 <Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)}>
@@ -30,7 +30,7 @@ const filtered = params.get('q') || params.get('stad');
       </div>
     </div>
     <div class="program">
-      <AgendaFilters past={past} params={params} cities={cities} />
+      <AgendaFilters {past} {params} {cities} {languages} {language} />
       <script is:inline>
         // The entire GET form stays visible when scripts are unavailable.
         const form = document.getElementById('filters');
@@ -52,9 +52,10 @@ const filtered = params.get('q') || params.get('stad');
             if (input.defaultValue) form.requestSubmit();
           }
         });
-        const city = form.querySelector('select');
-        city.setAttribute('aria-description', 'De agenda wordt meteen bijgewerkt als je een stad kiest.');
-        city.addEventListener('change', () => form.requestSubmit());
+        for (const select of form.querySelectorAll('select')) {
+          select.setAttribute('aria-description', 'De agenda wordt meteen bijgewerkt als je een keuze maakt.');
+          select.addEventListener('change', () => form.requestSubmit());
+        }
       </script>
       {Array.from(days, ([date, listings]) => (
         <section class="day">

@@ -64,6 +64,27 @@
       "when": 1797665791657,
       "tag": "0008_event_time_zone",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797700417511,
+      "tag": "0009_spoken_languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797701133626,
+      "tag": "0010_previously_started",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797707317314,
+      "tag": "0011_livestreams",
+      "breakpoints": true
     }
   ]
 }

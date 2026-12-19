@@ -1,4 +1,4 @@
-import { MapPin, Search, X } from 'lucide-react';
+import { Languages, MapPin, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -8,9 +8,11 @@ interface Props {
   past: boolean;
   params: URLSearchParams;
   cities: string[];
+  languages: { code: string; name: string }[];
+  language: string;
 }
 
-export default function AgendaFilters({ past, params, cities }: Props) {
+export default function AgendaFilters({ past, params, cities, languages, language }: Props) {
   const q = params.get('q') ?? '';
   const city = params.get('stad') ?? '';
 
@@ -29,13 +31,22 @@ export default function AgendaFilters({ past, params, cities }: Props) {
           <a href={agendaPath(false, params)} aria-current={!past ? 'page' : undefined}>Aankomend</a>
           <a href={agendaPath(true, params)} aria-current={past ? 'page' : undefined}>Afgelopen</a>
         </nav>
-        <div className="city-filter">
-          <MapPin size={16} strokeWidth={1.8} aria-hidden="true" />
-          <NativeSelect name="stad" aria-label="Kies een stad" defaultValue={city} dir="auto">
-            <NativeSelectOption value="">Alle steden</NativeSelectOption>
-            {city && !cities.includes(city) && <NativeSelectOption value={city} dir="auto">{city}</NativeSelectOption>}
-            {cities.map(name => <NativeSelectOption key={name} value={name} dir="auto">{name}</NativeSelectOption>)}
-          </NativeSelect>
+        <div className="filter-pair">
+          <div className="agenda-filter">
+            <MapPin size={16} strokeWidth={1.8} aria-hidden="true" />
+            <NativeSelect name="stad" aria-label="Kies een stad" defaultValue={city} dir="auto">
+              <NativeSelectOption value="">Alle steden</NativeSelectOption>
+              {city && !cities.includes(city) && <NativeSelectOption value={city} dir="auto">{city}</NativeSelectOption>}
+              {cities.map(name => <NativeSelectOption key={name} value={name} dir="auto">{name}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
+          <div className="agenda-filter">
+            <Languages size={16} strokeWidth={1.8} aria-hidden="true" />
+            <NativeSelect name="taal" aria-label="Kies een voertaal" defaultValue={language}>
+              <NativeSelectOption value="">Alle talen</NativeSelectOption>
+              {languages.map(({ code, name }) => <NativeSelectOption key={code} value={code}>{name}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
         </div>
       </div>
       <div id="querybar" role="search">

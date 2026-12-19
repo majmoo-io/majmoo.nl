@@ -106,6 +106,10 @@ for recovery; `/api/private/places`, `venueId` and `organiserId` are retired.
 Migration `0006` adds attendance fields. Existing listings start with all
 three answers unknown. Migration `0007` adds optional social links to
 organisations and their event snapshots. Existing records start with no links.
+Migration `0009` adds optional spoken languages. Existing events and saved
+lessons have no confirmed language until one is supplied. Migration `0010`
+lets corrections remember if a one-off has already started. Migration `0011`
+adds livestream links. Existing events start with an empty list.
 
 ## Docker image
 
@@ -262,7 +266,7 @@ partner=$(agent "$api/organisations?q=partner-$key" | jq -er 'select(length == 1
 listing=$(jq -nc --arg key "$key" --arg title "$title" --arg date "$date" \
   --arg speaker "$speaker" --arg primary "$primary" --arg partner "$partner" \
   '{key:$key,title:$title,kind:"Les",date:$date,startTime:"19:30",
-    speakerIds:[$speaker],organiserIds:[$primary,$partner],
+    speakerIds:[$speaker],organiserIds:[$primary,$partner],spokenLanguages:["nl","ar"],
     womenInPerson:true,menInPerson:true,online:null,
     locationName:"Congrescentrum",address:"Voorbeeldstraat 12",postalCode:"3011 AB",city:"Rotterdam"}')
 published=$(json -d "$listing" "$api/events")
@@ -317,6 +321,27 @@ and `endTime`. Use source dates for lookup, exceptions, breaks, `until`,
 zone; started occurrences in a series keep their old schedule. An omitted end
 expires at the start of the next day in the source zone.
 
+### Spoken languages (Voertaal)
+
+Set `spokenLanguages` to the languages actually spoken, in display order.
+For example, `["nl","ar"]` appears as **Nederlands en Arabisch** and matches
+either `?taal=nl` or `?taal=ar`. An Arabic class taught in Dutch takes `["nl"]`.
+Do not infer the language from the title, speaker, venue or flyer language.
+
+Use two- or three-letter language codes with a Dutch name in Node's Intl data
+(e.g. `nl`, `ar`, `tr`, `en`, `rif`, `ary`). Lookup returns normalized codes:
+`NLD` becomes `nl`. Empty arrays, duplicate languages (including aliases),
+unrecognized codes, region tags and placeholders such as `mul` return 422.
+Omit the field on creation or send `null` for unknown. On `PATCH`, omit it
+to keep the list, send the complete replacement list or use `null` to clear it.
+
+For a series, lookup returns the default and the exceptions. A date inherits
+the default unless its exception supplies a list or explicitly sets `null`.
+Only the next lesson determines the upcoming filter match. Each archived
+lesson keeps its own languages. Once a one-off has started, changing its
+languages returns 422. Correcting its date or time to a future start does
+not unlock its languages or attendance answers.
+
 ### Attendance
 
 Set `womenInPerson`, `menInPerson` and `online` independently for a lesson
@@ -333,6 +358,48 @@ Started lessons keep the answers they had when they began. For a one-off,
 changing an answer from the scheduled start onward returns 422. Other
 corrections can still be made. A date without a start time begins at
 the start of the local day in the event's timezone.
+
+### Livestream links
+
+For a hybrid or online-only lesson, set `online: true` and supply the stream
+or channel the organiser announced for this lesson. Leave `livestreams` out
+when no destination is known. The reader still shows **Online te volgen: Ja**.
+Never infer a destination from an organiser's social links.
+
+```json
+{
+  "online": true,
+  "livestreams": [
+    {"label": "YouTube", "url": "https://www.youtube.com/@voorbeeld/live"},
+    {"label": "Mixlr", "url": "https://mixlr.com/voorbeeld"}
+  ]
+}
+```
+
+Use any platform, in display order. Labels are trimmed and must contain visible text.
+Use absolute HTTPS URLs without credentials. Invalid entries, duplicate
+normalized URLs and nonempty lists without online attendance return 422.
+
+`PATCH /api/private/events/<key>` replaces the whole list. For example,
+`{"revision":2,"changes":{"livestreams":[]}}` clears it. Omission keeps it,
+except that changing `online` to `false` or `null` clears the links. A one-off's
+links can be corrected even during or after the lesson.
+
+On a series the list is the default for unstarted lessons. An exception can
+override it, use `[]` for no link or omit it to inherit. Offline and unknown
+dates never show inherited links. To change only one lesson's links, look up
+`GET /api/private/events?date=2027-01-22` using the **actual source date**
+after any move. Use `lessonLivestreams` for that lesson, `livestreams` for the
+series default and the returned `revision` for the correction:
+
+```json
+{"revision":3,"changes":{"lessonDate":"2027-01-22","livestreams":[{"label":"Telegram","url":"https://t.me/voorbeeld"}]}}
+```
+
+Send only `lessonDate` and `livestreams` in `changes`. This preserves moves
+and other exceptions and works at any time, including on archived lessons
+from paused, stopped or ended series. Only real online lessons qualify.
+Use `[]` to remove links. This does not change attendance or reopen a series.
 
 ### Attach and replace
 
@@ -413,12 +480,14 @@ A stale revision or an edit to a withdrawn listing returns HTTP 409:
 {
   "key": "woensdag-voorjaar-2027", "title": "Arabisch voor beginners", "kind": "Les",
   "date": "2027-01-06", "startTime": "19:30", "endTime": "21:00", "city": "Utrecht",
+  "spokenLanguages": ["nl"],
   "womenInPerson": true, "menInPerson": true, "online": false,
   "recurrence": {
     "frequency": "weekly", "weeks": 6, "confirmEveryMonths": 3,
     "exceptions": [
       {"date": "2027-01-13", "cancelled": true},
-      {"date": "2027-01-20", "moveTo": "2027-01-22", "startTime": "20:00", "city": "Leiden", "online": true}
+      {"date": "2027-01-20", "moveTo": "2027-01-22", "startTime": "20:00", "city": "Leiden", "online": true,
+       "spokenLanguages": ["nl", "ar"]}
     ],
     "breaks": [{"from": "2027-01-25", "to": "2027-01-31"}]
   }

@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "spoken_languages" text[];

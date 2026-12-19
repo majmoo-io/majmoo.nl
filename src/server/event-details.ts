@@ -11,5 +11,7 @@ export function details(row: EventDetails, speakers: string[] = [], organisers: 
     description: row.description ?? undefined, locationName: row.locationName ?? undefined,
     address: row.address ?? undefined, postalCode: row.postalCode ?? undefined, city: row.city ?? undefined,
     womenInPerson: row.womenInPerson ?? undefined, menInPerson: row.menInPerson ?? undefined, online: row.online ?? undefined,
+    livestreams: row.livestreams,
+    spokenLanguages: row.spokenLanguages ?? undefined,
   };
 }
