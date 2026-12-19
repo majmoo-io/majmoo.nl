@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="none" stroke="#bef4c9" stroke-width="1.1">
+  <title>Majmoo.nl</title>
+  <ellipse id="loop" cx="22" cy="22" rx="20" ry="8"/>
+  <use href="#loop" transform="rotate(15 22 22)"/>
+  <use href="#loop" transform="rotate(30 22 22)"/>
+  <use href="#loop" transform="rotate(45 22 22)"/>
+  <use href="#loop" transform="rotate(60 22 22)"/>
+  <use href="#loop" transform="rotate(75 22 22)"/>
+  <use href="#loop" transform="rotate(90 22 22)"/>
+  <use href="#loop" transform="rotate(105 22 22)"/>
+  <use href="#loop" transform="rotate(120 22 22)"/>
+  <use href="#loop" transform="rotate(135 22 22)"/>
+  <use href="#loop" transform="rotate(150 22 22)"/>
+  <use href="#loop" transform="rotate(165 22 22)"/>
+</svg>

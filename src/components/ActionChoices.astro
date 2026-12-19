@@ -1,0 +1,93 @@
+---
+import { ArrowUpRight, Download } from 'lucide-react';
+
+interface Props {
+  id: string;
+  label: string;
+  fallback: string;
+  links: { label: string; href: string; download?: boolean }[];
+  alignEnd?: boolean;
+}
+
+const { id, label, fallback, links, alignEnd } = Astro.props;
+---
+
+<div popover="auto" id={id} role="group" aria-label={label} class:list={['choices', { 'align-end': alignEnd }]}>
+  <bdi>{fallback}</bdi>
+  {links.map(({ label, href, download }) => (
+    <a href={href} download={download}>
+      {label}
+      {download ? <Download size={16} aria-hidden="true" /> : <ArrowUpRight size={16} aria-hidden="true" />}
+    </a>
+  ))}
+</div>
+
+<style>
+  .choices {
+    font-size: 14px;
+    font-weight: 550;
+  }
+
+  /* Unknown popover attributes leave regular in-flow groups of links. */
+  .choices:popover-open > bdi { display: none }
+  .choices:where(:popover-open) {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: max-content;
+    max-width: calc(100vw - 38px);
+    max-height: calc(100dvh - 24px);
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 8px 28px color-mix(in srgb, var(--background) 85%, transparent);
+  }
+
+  /* The invoking button is the implicit anchor of a native popover. */
+  @supports selector(:popover-open) and (position-area: bottom) and (position-try-fallbacks: flip-block) {
+    .choices {
+      inset: auto;
+      margin: 5px 0;
+      position-area: bottom span-right;
+      justify-self: start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+
+    .align-end {
+      position-area: bottom span-left;
+      justify-self: end;
+    }
+
+    @media (width < 360px) {
+      .align-end {
+        position-area: bottom span-all;
+        justify-self: center;
+      }
+    }
+  }
+
+  @supports not selector(:popover-open) {
+    .choices { width: 100% }
+    .choices a { padding-inline: 0; color: var(--primary) }
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 0 12px;
+    min-height: 44px;
+    border-radius: calc(var(--radius) - 4px);
+  }
+
+  a:is(:hover, :focus-visible) {
+    background: var(--secondary);
+    color: var(--primary);
+    outline-offset: -2px;
+  }
+
+  svg { color: var(--primary); flex: none }
+</style>

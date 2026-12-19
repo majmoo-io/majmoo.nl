@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Majmoo.nl · Resonance Split · Voorbeeld</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face {
+      font-family: Manrope;
+      font-weight: 200 800;
+      src: url("manrope-latin.woff2") format("woff2");
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      background: #222622;
+      color: #eef1eb;
+      font-family: Manrope, sans-serif;
+    }
+    main { width: min(100%, 1200px); container-type: inline-size; margin: auto }
+    article {
+      background: #101210;
+      aspect-ratio: 1200 / 630;
+      display: grid;
+      grid-template-columns: 43% 1fr;
+      grid-template-rows: auto 1fr auto;
+      column-gap: 4.5cqw;
+      padding-right: 4.5cqw;
+    }
+    header, footer, .logo { display: flex; align-items: center }
+    header, footer { justify-content: space-between; font: 630 2.2cqw/1.15 Manrope, sans-serif }
+    header { padding-top: 4.6cqw }
+    .logo { font: 700 3.75cqw/1 Manrope, sans-serif; letter-spacing: -.035em; gap: .85cqw }
+    .logo img { width: 4.6cqw; height: 4.6cqw }
+    .scene { grid-area: 1 / 1 / 4 / 2; width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: 86% bottom }
+    section { align-self: center }
+    h1 { margin: 0; font: 550 6.1cqw/1.05 Manrope, sans-serif; letter-spacing: -.04em; text-wrap: balance; overflow-wrap: anywhere }
+    p { margin: 1.8cqw 0 0; font: 520 2.75cqw/1.4 Manrope, sans-serif; color: #bef4c9 }
+    footer { border-top: 1px solid #343934; padding: 2.4cqw 0 4.6cqw; align-items: end; font-size: 2.1cqw }
+    .date { display: grid; gap: .65cqw; font-size: 2.45cqw }
+    .date span { font-weight: 500 }
+
+    /* Open covers.html#social for the original 4:5 composition. */
+    #social:target { max-width: 1080px }
+    #social:target article { aspect-ratio: 4 / 5; display: flex; flex-direction: column; padding: 0 }
+    #social:target header { padding: 5.2cqw 6.5cqw; font-size: 3.3cqw }
+    #social:target .logo { font-size: 6.5cqw; gap: 1.35cqw }
+    #social:target .logo img { width: 7.3cqw; height: 7.3cqw }
+    #social:target .scene { flex: 1; height: 0; object-position: 93% bottom }
+    #social:target section { align-self: stretch; padding: 5.5cqw 6.5cqw 0 }
+    #social:target h1 { font-size: 8.4cqw; line-height: 1.1 }
+    #social:target p { margin-top: 2.5cqw; font-size: 3.6cqw }
+    #social:target footer { margin: 4cqw 6.5cqw 6cqw; padding: 3.5cqw 0 0; font-size: 3.25cqw }
+    #social:target .date { gap: 1cqw; font-size: 3.55cqw }
+  </style>
+</head>
+<body>
+  <!-- Fictional content from the design study, shared by both artboards. -->
+  <main id="social">
+    <article>
+      <header>
+        <span class="logo"><img src="majmoo-mark.svg" width="44" height="44" alt="">Majmoo.nl</span>
+        <span>Lezing</span>
+      </header>
+      <img class="scene" src="moonrise.svg" alt="" width="1440" height="620">
+      <section>
+        <h1>De rust van het gebed</h1>
+        <p>Yusuf Idrissi</p>
+      </section>
+      <footer>
+        <div class="date"><b>Vrijdag 18 december</b><span>19:30 · Rotterdam</span></div>
+        <span>majmoo.nl</span>
+      </footer>
+    </article>
+  </main>
+</body>
+</html>

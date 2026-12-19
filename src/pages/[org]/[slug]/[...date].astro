@@ -1,0 +1,21 @@
+---
+import EventDetail from '@/components/EventDetail.astro';
+import { byPath, bySlug } from '@/server/public-events';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { org, slug, date } = Astro.params;
+if (!date && org === 'agenda') {
+  const legacy = await bySlug(slug!);
+  if (legacy) return Astro.redirect(encodeURI(legacy.publicPath), 301);
+}
+const listing = await byPath(`/${org}/${slug}`, date);
+if (!listing) Astro.response.status = 404;
+if (listing?.historical) {
+  return new Response(null, {
+    status: 302,
+    headers: { Location: encodeURI(listing.event.publicPath), 'Cache-Control': 'no-store' },
+  });
+}
+---
+
+<EventDetail event={listing?.event} />

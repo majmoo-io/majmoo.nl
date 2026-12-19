@@ -1,0 +1,350 @@
+# Majmoo.nl
+
+Astro 7 renders the Dutch agenda (`/`), archive (`/afgelopen`) and published
+listings (`/<organisation>/<event>`) on demand. A publishing agent manages events, speakers and organisations through
+`/api/private`. Flyers are private S3 objects streamed through the listing's
+current `/flyers/<slug>/<version>` URL.
+
+Share the `url` returned by the publishing API, or the appropriate link from
+`urls` for a co-organiser. The first organisation is primary for the agenda,
+canonical tag and `url`. All links serve the same event directly, with the same
+event slug, e.g. `/moskee-de-horizon/kennis-doorgeven` and `/stichting-wijsheid/kennis-doorgeven`.
+Without a known organiser it uses `/agenda/kennis-doorgeven`. Repeated titles
+get the event date and, if necessary, a number under all participating organisations.
+Ordinary corrections keep the links. When organisers change, previous paths
+redirect to the new primary (non-cached 302). Withdrawn paths stay reserved.
+The `slug` field remains the UUID for
+flyer links and old `/agenda/<uuid>` bookmarks. Published bookmarks and
+`/?periode=afgelopen` redirect permanently. Both periods support `q` and `stad`.
+
+## Local setup
+
+Use Node 24, npm and Docker Compose 2.30+ (for `post_start`). Run these
+commands from the project root in a POSIX shell. On a fresh checkout, generate
+an ignored `.env` with random local credentials. This refuses to overwrite an
+existing file and uses the same password in both database URLs.
+
+```sh
+npm ci
+node --input-type=module <<'JS'
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+const values = {};
+const env = readFileSync('.env.example', 'utf8').replace(/<[a-z0-9-]+>/g, key => {
+  const size = key === '<s3-access-key-id>' ? 10 : 24;
+  return values[key] ??= randomBytes(size).toString('hex');
+});
+writeFileSync('.env', env, { flag: 'wx', mode: 0o600 });
+JS
+docker compose up -d --wait
+npm run db:migrate
+npm run db:test
+npm run dev -- --host 127.0.0.1 --port 4321
+```
+
+Open <http://127.0.0.1:4321>. The development agenda starts empty. Compose
+initialises PostgreSQL on loopback port 55437 and Silo on 59037. It creates
+the test database on first initialisation and provisions two private buckets
+via `docker/buckets.sh`. `docker compose down` stops the services and keeps
+their data; keep the same `.env` when reusing the volumes.
+
+| Server environment | Purpose |
+| --- | --- |
+| `POSTGRES_PASSWORD`, `DATABASE_URL`, `TEST_DATABASE_URL` | Compose password and PostgreSQL URLs for `majmoo` and `majmoo_test`. |
+| `SITE_ORIGIN` | Origin for absolute listing URLs. Match the running server, including its port. |
+| `PUBLISH_TOKEN`, `TEST_PUBLISH_TOKEN` | Distinct bearer credentials for development and tests. |
+| `S3_ENDPOINT`, `S3_REGION` | Path-style S3 endpoint and signing region (`us-east-1` locally). |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Server credentials, also used to initialise local Silo. |
+| `S3_BUCKET`, `TEST_S3_BUCKET` | Separate private development and test buckets. |
+
+Keep `.env` private. Environment variables already set in the shell take
+precedence. After changing `src/server/schema.ts`, run
+`npm run db:generate -- --name=change_name`, review the SQL under `drizzle/`,
+then apply `npm run db:migrate` and `npm run db:test` to their respective databases.
+
+Upgrade the app and publishing client together with migrations `0004` and `0005`.
+They preserve existing event URLs and effective locations, treating blank
+legacy address fields as unknown. Previous
+organisers keep their IDs. The old `places` data remains in `legacy_places`
+for recovery; `/api/private/places`, `venueId` and `organiserId` are retired.
+Migration `0006` adds attendance fields. Existing listings start with all
+three answers unknown. Migration `0007` adds optional social links to
+organisations and their event snapshots. Existing records start with no links.
+
+## Verification
+
+With Compose running:
+
+```sh
+npx playwright install chromium
+npm run db:test
+npm test
+npm run check
+npm run build
+npm run e2e
+E2E_BUILT=1 npm run e2e
+```
+
+Playwright starts its own server on `127.0.0.1:4322`, using the test database,
+bucket and token for the server and workers. Test records and files persist
+there. Use explicit database hosts: the isolation check rejects unspecified
+addresses (`0.0.0.0`, `::` and equivalent forms) in either database URL.
+The last command exercises the existing Node build instead of Astro dev.
+For a local build using development settings, stop the dev server and run
+`HOST=127.0.0.1 PORT=4321 node ./dist/server/entry.mjs`.
+
+## Publishing over HTTP
+
+Run this example against the **isolated** build after the tests finish. In one
+terminal, preload the same environment checks and substitutions as Playwright:
+
+```sh
+HOST=127.0.0.1 PORT=4322 node --import ./playwright.config.ts ./dist/server/entry.mjs
+```
+
+In another terminal, use `curl`, `jq` and two local originals (`flyer.png` and
+`flyer.pdf`). Run the following blocks in order. The helper supplies the
+`Authorization: Bearer …` header on stdin. For real submissions, use the
+target server's origin and `PUBLISH_TOKEN` instead.
+
+```sh
+. ./.env
+base=http://127.0.0.1:4322
+api="$base/api/private"
+agent() {
+  printf 'Authorization: Bearer %s\n' "$TEST_PUBLISH_TOKEN" | curl -sS -H @- "$@"
+}
+json() { agent -H 'Content-Type: application/json' "$@"; }
+key=$(node -p 'crypto.randomUUID()')
+title="Avondles $key"
+date=2099-12-18
+```
+
+### Look up references and publish
+
+Search `speakers` and `organisations` by name or alias (`?q=...`). Reuse matching
+records and check ambiguous results before choosing an ID. Only `name` is
+required to create either reference. An organisation may have a `description`
+and any combination of `address`, `postalCode` and `city`. Use `PATCH` on
+`/organisations/<id>` to change fields or clear optional ones with `null`.
+The generated organisation slug survives renames.
+
+An organisation can publish an ordered `socials` list, for example
+`[{"label":"Instagram","url":"https://www.instagram.com/voorbeeld/"}]`.
+Use a descriptive platform name and an HTTPS URL without credentials.
+On the organisation, `PATCH` replaces the supplied list, `[]` clears it and
+omitting it keeps the links. Each event saves the links with the organiser's
+name and description. Resubmit `organiserIds` on the event to refresh these.
+
+Here we create test records
+with unique aliases before looking them up.
+
+```sh
+json -d "{\"name\":\"Zahra\",\"aliases\":[\"$key\"]}" "$api/speakers"
+json -d "{\"name\":\"De Bron\",\"aliases\":[\"$key\"],\"address\":\"Singel 11\",\"city\":\"Leiden\"}" "$api/organisations"
+json -d "{\"name\":\"Stichting Wijsheid\",\"aliases\":[\"partner-$key\"]}" "$api/organisations"
+speaker=$(agent "$api/speakers?q=$key" | jq -er 'select(length == 1) | .[0].id')
+primary=$(agent "$api/organisations?q=$key" | jq -er --arg key "$key" '.[] | select(.aliases | index($key)) | .id')
+partner=$(agent "$api/organisations?q=partner-$key" | jq -er 'select(length == 1) | .[0].id')
+
+listing=$(jq -nc --arg key "$key" --arg title "$title" --arg date "$date" \
+  --arg speaker "$speaker" --arg primary "$primary" --arg partner "$partner" \
+  '{key:$key,title:$title,kind:"Les",date:$date,startTime:"19:30",
+    speakerIds:[$speaker],organiserIds:[$primary,$partner],
+    womenInPerson:true,menInPerson:true,online:null,
+    locationName:"Congrescentrum",address:"Voorbeeldstraat 12",postalCode:"3011 AB",city:"Rotterdam"}')
+published=$(json -d "$listing" "$api/events")
+url=$(printf '%s' "$published" | jq -er '.url')
+revision=$(printf '%s' "$published" | jq -er '.revision')
+curl -fsS -o /dev/null -w '%{http_code}\n' "$url"  # 200, immediately
+```
+
+Supply a stable `key` per one-off event or series, `title`, `kind` (`Les` or `Lezing`)
+and `date` (`YYYY-MM-DD`). The key must be one URL-safe segment of 1–200 ASCII
+characters (`A-Z`, `a-z`, `0-9`, `.`, `_`, `~`, `-`), excluding `.` and `..`.
+Times use `HH:mm` in the organiser's timezone (default `Europe/Amsterdam`). For an overnight event include both
+`endDate` and `endTime`. Optional references may be omitted. Supply the actual
+event location independently: omit any unknown fields. Only copy a reference
+address when confirmed for this event. Nothing is inherited automatically.
+Blank location fields, invalid keys, unknown IDs and duplicate links
+return 422 on creation with a field and message. Missing or invalid credentials
+return 401.
+
+### International lesson times
+
+Enter the date and clock times just as announced. For an international lesson
+include its confirmed IANA `timeZone`, for example `Asia/Riyadh`, `Africa/Casablanca`,
+`America/New_York` or `UTC`. Do not convert the flyer to Dutch time first. If the
+zone is unclear, check with the organiser. Ambiguous abbreviations such as `CST`,
+numeric offsets, invalid zones and nonexistent explicit local times return 422.
+The Dutch dates and calendar exports must also fit years 0001 through 9999.
+
+```json
+{
+  "key": "al-fatiha-2027", "title": "De uitleg van Al-Fatiha", "kind": "Les",
+  "date": "2027-03-19", "startTime": "20:00", "endTime": "21:30", "timeZone": "Asia/Riyadh",
+  "online": true, "womenInPerson": false, "menInPerson": false,
+  "recurrence": { "frequency": "weekly", "weeks": 4 }
+}
+```
+
+In the Netherlands this lesson starts at 18:00 in March and 19:00 in April.
+All readers see Dutch time, even when the Dutch date differs. Calendar downloads
+use UTC instants for timed lessons. An untimed date remains a date reminder.
+Only explicitly online-only lessons receive the “(Nederlandse tijd)” label.
+When the Dutch clock repeats an hour in autumn, the reader distinguishes
+`zomertijd` from `wintertijd`. A series whose Dutch weekday can shift shows the
+cadence without promising a fixed weekday.
+
+Private lookup returns the original `date`, `timeZone`, `startTime`, `endDate`
+and `endTime`. Use source dates for lookup, exceptions, breaks, `until`,
+`nextDate`, `skippedDates`, `confirmBy` and dated links. A `PATCH` without
+`timeZone` keeps it. Changing it reinterprets the supplied wall clock in the new
+zone; started occurrences in a series keep their old schedule. An omitted end
+expires at the start of the next day in the source zone.
+
+### Attendance
+
+Set `womenInPerson`, `menInPerson` and `online` independently for a lesson
+or lecture. Use JSON `true` (Ja), `false` (Nee) or `null` (Onbekend). Only use
+`false` when the source explicitly rules out that option. Omitted answers
+start as unknown, even when an address is known. A private event lookup
+returns all three answers.
+
+On `PATCH`, omitted answers keep their current values. For example,
+`{"revision":1,"changes":{"online":null}}` clears just the online answer.
+On a series these fields are the defaults. A date exception inherits omitted
+answers; use `null` to mark a previously known option unknown for that date.
+Started lessons keep the answers they had when they began. For a one-off,
+changing an answer from the scheduled start onward returns 422. Other
+corrections can still be made. A date without a start time begins at
+the start of the local day in the event's timezone.
+
+### Attach and replace
+
+`PUT` takes multipart fields `revision` and `file`. Use the correct MIME
+type (`image/jpeg`, `image/png`, `image/webp` or `application/pdf`). The server
+checks the signature (422 on mismatch) and accepts at most 10 MiB per file
+(413 above that). Each successful write returns the new revision. Attachments
+also return a same-origin `flyerUrl`. `HEAD` checks the current flyer using
+only S3 metadata. Like `GET`, it returns `Cache-Control: no-store` and a 404
+for a replaced flyer or a withdrawn listing.
+
+```sh
+upload="$api/events/$key/flyer"
+attached=$(agent -X PUT -F "revision=$revision" -F 'file=@flyer.png;type=image/png' "$upload")
+first=$(printf '%s' "$attached" | jq -er '.flyerUrl')
+revision=$(printf '%s' "$attached" | jq -er '.revision')
+curl -fsS "$base$first" | cmp - flyer.png
+
+replaced=$(agent -X PUT -F "revision=$revision" -F 'file=@flyer.pdf;type=application/pdf' "$upload")
+current=$(printf '%s' "$replaced" | jq -er '.flyerUrl')
+curl -sS -o /dev/null -w '%{http_code}\n' "$base$first"  # 404
+curl -fsS "$base$current" | cmp - flyer.pdf
+```
+
+### Recover the revision, correct and withdraw
+
+Search by title and date to resume later. Each authenticated result includes
+the current `revision`, `urls`, the event location and ordered `speakerIds` and
+`organiserIds`. Check the match before editing. `PATCH` changes only supplied fields.
+
+`changes.speakerIds` replaces the entire list in the supplied order and
+refreshes **all** speaker names from the current records. To add a speaker
+after a rename, append their ID to the recovered array and submit the full
+array with the revision from that result. Send `[]` to remove every speaker.
+Omit `speakerIds` to keep the existing links and name snapshots.
+
+`changes.organiserIds` works the same way, refreshing names and descriptions.
+Reorder it to change the primary, or send `[]` for an unorganised listing.
+An event's `locationName`, `address`, `postalCode` and `city` can each be cleared
+with `null`. Blank strings return 422 on correction too.
+
+```sh
+found=$(agent -G --data-urlencode "title=$title" --data-urlencode "date=$date" "$api/events" \
+  | jq -ce 'select(length == 1) | .[0]')
+key=$(printf '%s' "$found" | jq -er '.key')
+revision=$(printf '%s' "$found" | jq -er '.revision')
+change="{\"revision\":$revision,\"changes\":{\"startTime\":\"20:00\"}}"
+corrected=$(json -X PATCH -d "$change" "$api/events/$key")
+printf '%s' "$corrected" | jq .
+json -d "$listing" "$api/events"                        # duplicate: 200, revision 4
+json -X PATCH -d "$change" -w '\n%{http_code}\n' "$api/events/$key"  # stale: 409
+
+revision=$(printf '%s' "$corrected" | jq -er '.revision')
+json -X DELETE -d "{\"revision\":$revision}" "$api/events/$key"
+curl -sS -o /dev/null -w '%{http_code}\n' "$url"           # 404
+curl -sS -o /dev/null -w '%{http_code}\n' "$base$current"  # 404
+json -d "$listing" "$api/events"                        # duplicate: 200, withdrawn
+```
+
+A repeated create returns the existing receipt without rewriting the listing,
+even after withdrawal. For example, the last request returns HTTP 200:
+
+```json
+{"key":"<key>","slug":"<uuid>","revision":5,"state":"withdrawn","url":"http://127.0.0.1:4322/de-bron/avondles-<key>","urls":["http://127.0.0.1:4322/de-bron/avondles-<key>","http://127.0.0.1:4322/stichting-wijsheid/avondles-<key>"]}
+```
+
+A stale revision or an edit to a withdrawn listing returns HTTP 409:
+
+```json
+{"code":"revision_conflict","field":"revision","message":"Deze activiteit is al gewijzigd of ingetrokken."}
+```
+
+### Publish a lesson series once
+
+`POST /api/private/events` accepts an optional `recurrence`:
+
+```json
+{
+  "key": "woensdag-voorjaar-2027", "title": "Arabisch voor beginners", "kind": "Les",
+  "date": "2027-01-06", "startTime": "19:30", "endTime": "21:00", "city": "Utrecht",
+  "womenInPerson": true, "menInPerson": true, "online": false,
+  "recurrence": {
+    "frequency": "weekly", "weeks": 6, "confirmEveryMonths": 3,
+    "exceptions": [
+      {"date": "2027-01-13", "cancelled": true},
+      {"date": "2027-01-20", "moveTo": "2027-01-22", "startTime": "20:00", "city": "Leiden", "online": true}
+    ],
+    "breaks": [{"from": "2027-01-25", "to": "2027-01-31"}]
+  }
+}
+```
+
+`frequency` is `daily`, `weekly`, `biweekly` (every two weeks) or `monthly`
+(same day number, skipping short months). Use `weeks` counted from the first
+date, `until` for an inclusive last start date, or neither to continue indefinitely.
+Breaks are inclusive and apply after moves. Cancellations don't extend the course.
+An old anchor establishes the pattern without inventing past attendance.
+The agenda shows only the next unexpired lesson. The series page shows up to
+three more confirmed dates. Elapsed dates have `/YYYY-MM-DD` archive links
+using their actual start dates and the series' current flyer.
+
+`GET /api/private/events?date=2027-01-22` finds the series by actual date.
+The result contains the anchor, rule, `nextDate`, `confirmBy`, `seriesStatus`
+(`active`, `awaiting_confirmation`, `stopped`, `ended`) and any clock-gap
+`skippedDates` found while looking ahead. Use `?seriesStatus=awaiting_confirmation`
+for the confirmation queue. The organiser's wall times are preserved across clock
+changes. A later missing time is skipped; a duplicated time uses the first instant.
+
+Use the current revision for each `PATCH /api/private/events/<key>`. For example:
+
+```json
+{"revision":1,"changes":{"recurrence":{"exceptions":[{"date":"2027-02-03","startTime":"18:00","locationName":"Zaal B"}]}}}
+```
+
+- Each supplied exception replaces that original date's exception; other dates
+  survive. Use `{"date":"2027-02-03","reset":true}` to restore the normal lesson.
+  Supply a complete `breaks` array to change holidays, or `[]` to lift them.
+- Shared details apply to unstarted lessons. The anchor and cadence stay fixed.
+  Update `weeks` or `until` inside `changes.recurrence`; clear a limit with
+  `null` when switching or making an unfinished course open-ended.
+- Optional `confirmEveryMonths` counts from the later of publication and the
+  first lesson. The series pauses when `confirmBy` begins in the event's timezone.
+  `{"revision":2,"changes":{"confirm":true}}` starts a new interval today.
+  Enabling checks later starts the interval on that edit; changing the interval
+  keeps its origin. Clear checks with `null`. An overdue change requires confirmation.
+  Late confirmation never backfills missed dates.
+- `{"revision":3,"changes":{"stop":true}}` permanently stops new starts.
+  Ongoing lessons finish normally. Start a new series after a stop or expiry.
+  Use `DELETE` only to withdraw all dates, links and the flyer immediately.

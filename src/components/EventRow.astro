@@ -1,0 +1,51 @@
+---
+import { ArrowUpRight } from 'lucide-react';
+import { onlineOnly } from '@/catalog/location';
+import { dutchZone } from '@/catalog/schedule';
+import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
+import type { PublicEvent } from '@/server/public-events';
+
+interface Props {
+  event: PublicEvent;
+}
+
+const { event } = Astro.props;
+const location = onlineOnly(event) ? 'Online' : event.city || event.locationName || event.address || event.postalCode;
+const { date, startTime, endTime, endDate = date, startSeason, endSeason } = event.display;
+const season = startTime ? startSeason : endSeason;
+const endDay = !startTime && endDate !== date
+  ? new Date(endDate).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: dutchZone })
+  : '';
+---
+
+<a class="event" href={event.publicPath}>
+  <span class="timing">
+    {startTime ? (
+      <time datetime={`${date}T${startTime}`}>{startTime}</time>
+    ) : endTime && (
+      <time datetime={`${endDate}T${endTime}`}>
+        <span>Tot {endDay}</span> {endTime}
+      </time>
+    )}
+    {season && <span class="season">{season}</span>}
+    <span>{event.kind}</span>
+  </span>
+  <div>
+    <h3 dir="auto">{event.title}</h3>
+    {(event.speakers.length > 0 || location) && (
+      <p>
+        {event.speakers.map((name, i) => <>{i > 0 && ', '}<bdi dir="auto">{name}</bdi></>)}
+        {event.speakers.length > 0 && location && <span class="separator"> / </span>}
+        {location && <bdi dir="auto">{location}</bdi>}
+      </p>
+    )}
+    {event.repetition && <RecurrenceLabel label={event.repetition} />}
+  </div>
+  <ArrowUpRight size={23} strokeWidth={1.8} aria-hidden="true" />
+</a>
+
+<style>
+  @media (width <= 580px) {
+    .event:has(.season) { grid-template-columns: 61px minmax(0, 1fr) 21px }
+  }
+</style>

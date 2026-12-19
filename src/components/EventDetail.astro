@@ -1,0 +1,305 @@
+---
+import { ArrowLeft, ArrowUpRight, CalendarDays, Globe, MapPin } from 'lucide-react';
+import { location, onlineOnly } from '@/catalog/location';
+import { clockChange, formatDay } from '@/catalog/schedule';
+import Attendance from '@/components/Attendance.astro';
+import CalendarAction from '@/components/CalendarAction.astro';
+import EventAddress from '@/components/EventAddress.astro';
+import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
+import Wordmark from '@/components/Wordmark.astro';
+import Site from '@/layouts/Site.astro';
+import { agendaPath } from '@/lib/agenda-path';
+import type { PublicEvent } from '@/server/public-events';
+
+interface Props { event?: PublicEvent }
+const { event } = Astro.props;
+const past = event && !event.message && event.expiresAt.getTime() <= Date.now();
+const onlyOnline = event && onlineOnly(event);
+const later = event?.following ?? [];
+const sharedZone = later.every(onlineOnly) && later.some(item => item.startTime || item.endTime);
+const change = event && onlyOnline && sharedZone && clockChange(event, later);
+const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
+---
+
+<Site title={event?.title ?? 'Activiteit niet gevonden'} path={event?.publicPath}>
+  <div class="detail">
+    <header class="masthead">
+      <Wordmark />
+      <a class="back" href={agendaPath(!!past)}><ArrowLeft size={18} aria-hidden="true" />Terug naar de agenda</a>
+    </header>
+    <main>
+      {event ? (
+        <article>
+          <img class="detail-art" src="/brand/moonrise.svg" alt="" />
+          <h1 dir="auto">{event.title}</h1>
+          {event.message ? <p class="description">{event.message}</p> : <>
+          <p>{event.kind}</p>
+          {event.speakers.length > 0 && (
+            <section>
+              <h2>{event.speakers.length === 1 ? 'Spreker' : 'Sprekers'}</h2>
+              <ul>
+                {event.speakers.map(name => <li dir="auto">{name}</li>)}
+              </ul>
+            </section>
+          )}
+          <section>
+            <h2>{location(event) ? 'Tijd en locatie' : 'Datum en tijd'}</h2>
+            <div class="detail-fact">
+              <CalendarDays size={20} aria-hidden="true" />
+              <div class="schedule">
+                <div class="when">
+                  <time datetime={event.display.date}>{fullDay(event.display.date)}</time>
+                  {(event.startTime || event.endTime) && (
+                    <div class="time-line">
+                      <span class="range">
+                        {event.display.startTime && (
+                          <time class="clock" datetime={`${event.display.date}T${event.display.startTime}`}>
+                            {event.display.startTime}{(!event.endTime || event.display.endDate || event.display.startSeason) && ' uur'}
+                            {event.display.startSeason && ` ${event.display.startSeason}`}
+                          </time>
+                        )}
+                        {event.display.endTime && (
+                          <>
+                            {event.display.endDate ? (
+                              <time datetime={event.display.endDate}>Tot {fullDay(event.display.endDate)}</time>
+                            ) : event.startTime && ' – '}
+                            <time class="clock" datetime={`${event.display.endDate ?? event.display.date}T${event.display.endTime}`}>
+                              {!event.startTime && !event.display.endDate && 'Tot '}{event.display.endTime} uur
+                              {event.display.endSeason && ` ${event.display.endSeason}`}
+                            </time>
+                          </>
+                        )}
+                      </span>
+                      {onlyOnline && <span class="zone">(Nederlandse tijd)</span>}
+                    </div>
+                  )}
+                  {event.repetition && <RecurrenceLabel label={event.repetition} />}
+                </div>
+                {!past && <CalendarAction lesson={event} path={event.publicPath} />}
+              </div>
+            </div>
+            {onlyOnline ? (
+              <div class="detail-fact">
+                <Globe size={20} aria-hidden="true" />
+                <div>Alleen online</div>
+              </div>
+            ) : location(event) && (
+              <div class="detail-fact">
+                <MapPin size={20} aria-hidden="true" />
+                <div><EventAddress lesson={event} /></div>
+              </div>
+            )}
+          </section>
+          {event.description?.trim() && (
+            <section>
+              <h2>Beschrijving</h2>
+              <p class="description" dir="auto">{event.description}</p>
+            </section>
+          )}
+          <section aria-labelledby="attendance">
+            <h2 id="attendance">Deelname</h2>
+            <Attendance lesson={event} />
+          </section>
+          {later.length > 0 && (
+            <section class="following">
+              <h2><span>Volgende lessen{sharedZone && <span class="zone"> (Nederlandse tijd)</span>}</span></h2>
+              {change && <p class="change">{change}</p>}
+              <ul>
+                {later.map(lesson => (
+                  <li>
+                    <time datetime={lesson.display.date}>{fullDay(lesson.display.date)}</time>
+                    {(lesson.startTime || lesson.endTime) && (
+                      <span class:list={['clock', { extended: lesson.display.endDate || lesson.display.startSeason || lesson.display.endSeason }]}>
+                        {lesson.display.startTime}{lesson.display.startSeason && ` uur ${lesson.display.startSeason}`}
+                        {lesson.endTime && (lesson.startTime ? ' – ' : 'Tot ')}
+                        {lesson.display.endDate && `${fullDay(lesson.display.endDate)} `}
+                        {lesson.display.endTime}{(lesson.endTime || !lesson.display.startSeason) && ' uur'}
+                        {lesson.display.endSeason && ` ${lesson.display.endSeason}`}
+                        {!sharedZone && onlineOnly(lesson) && <span class="zone"> (Nederlandse tijd)</span>}
+                      </span>
+                    )}
+                    <div class="save-date"><CalendarAction lesson={lesson} path={event.publicPath} compact /></div>
+                    {location(lesson) !== location(event) && (
+                      <div class="changed-location">
+                        {onlineOnly(lesson) ? 'Alleen online' : location(lesson)
+                          ? <EventAddress lesson={lesson} /> : 'Locatie nog niet bekend'}
+                      </div>
+                    )}
+                    <Attendance lesson={lesson} comparedWith={event} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          </>}
+          {event.organisers.length > 0 && (
+            <section class="organiser">
+              <h2>{event.organisers.length === 1 ? 'Organisator' : 'Organisatoren'}</h2>
+              {event.organisers.map(org => (
+                <div>
+                  <div dir="auto">{org.name}</div>
+                  {org.description && <p dir="auto">{org.description}</p>}
+                  {!!org.socials?.length && (
+                    <ul class="socials">
+                      {org.socials.map(({ label, url }) => (
+                        <li>
+                          <a href={url} aria-label={`${label} van ${org.name}`}>
+                            <bdi>{label}</bdi><ArrowUpRight size={15} aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+          {event.flyerUrl && (
+            <a class="flyer" href={event.flyerUrl}>
+              <span>
+                Originele flyer{event.flyerType === 'application/pdf' && ' (pdf)'}
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </span>
+              {event.flyerType?.startsWith('image/') && (
+                <img src={event.flyerUrl} alt="" loading="lazy" />
+              )}
+            </a>
+          )}
+        </article>
+      ) : (
+        <h1>Activiteit niet gevonden</h1>
+      )}
+    </main>
+  </div>
+</Site>
+
+<style>
+  .schedule {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 18px;
+  }
+
+  .schedule, .when { min-width: 0 }
+
+  .time-line, .following .clock:has(.zone) {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 7px;
+  }
+
+  .range .clock, .zone { white-space: nowrap }
+  .zone {
+    color: var(--muted-foreground);
+    font-weight: 450;
+    font-size: 14px;
+    letter-spacing: normal;
+  }
+
+  @media (width < 510px) {
+    .schedule .zone { font-size: 13px }
+  }
+
+  @media (width < 355px) {
+    .time-line { column-gap: 5px }
+  }
+
+  .following { container-type: inline-size }
+  .following h2 .zone { font-size: inherit; margin-left: 3px }
+  .following .change { font-size: 14px; margin: 0 0 8px; text-wrap: pretty }
+
+  .following ul {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) 1fr 44px;
+    gap: 4px 13px;
+  }
+
+  .following li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+
+  .following time { text-wrap: balance }
+  .following .clock:not(.extended):not(:has(.zone)) { white-space: nowrap }
+
+  .save-date {
+    grid-column: 3;
+    grid-row: 1;
+    display: flex;
+  }
+
+  .changed-location {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    color: var(--muted-foreground);
+  }
+
+  .following li:has(.changed-location, dl) { padding-bottom: 12px }
+
+  @container (width < 36em) {
+    .following li:has(.extended) time, .following .extended { grid-column: 1 / 3 }
+    .following li:has(.extended) .save-date { grid-row: 1 / 3 }
+  }
+
+  @container (width < 26em) {
+    .following ul { row-gap: 12px }
+    .following time, .following .clock { grid-column: 1 / 3 }
+    .following li:has(.clock) .save-date { grid-row: 1 / 3 }
+    .following .clock:not(.extended) { white-space: normal }
+  }
+
+  @supports not selector(:popover-open) {
+    .following ul, .following li, .following time { display: block }
+    .following li + li { margin-top: 16px }
+    .save-date { margin-top: 8px }
+  }
+
+  .organiser > div + div { margin-top: 12px }
+
+  .socials {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 20px;
+  }
+
+  .socials a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 4px;
+    color: var(--primary);
+    font-size: 14px;
+    font-weight: 590;
+    text-underline-offset: 4px;
+  }
+
+  .socials a:is(:hover, :focus-visible) { text-decoration: underline }
+  .socials svg { flex: none }
+
+  .flyer {
+    display: block;
+    margin-top: 28px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+
+  .flyer span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 590;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .flyer:hover { color: var(--primary) }
+  .flyer img { margin-top: 8px; max-width: 100%; height: auto }
+</style>

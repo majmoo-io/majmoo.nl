@@ -1,0 +1,7 @@
+---
+import Agenda from '@/components/Agenda.astro';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<Agenda past />

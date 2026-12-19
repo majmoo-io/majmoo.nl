@@ -1,0 +1,56 @@
+---
+import { CalendarPlus } from 'lucide-react';
+import type { Details } from '@/catalog/recurrence';
+import { formatDay, type DisplaySchedule } from '@/catalog/schedule';
+import ActionChoices from '@/components/ActionChoices.astro';
+
+interface Props {
+  lesson: Details & { originalDate?: string; display: DisplaySchedule };
+  path: string;
+  compact?: boolean;
+}
+
+const { lesson, path, compact } = Astro.props;
+const id = `agenda-${lesson.date}`;
+const { date, startTime, startSeason } = lesson.display;
+const time = startTime ? ` om ${startTime} uur${startSeason ? ` ${startSeason}` : ''}` : '';
+const label = `Zet in agenda: ${formatDay(date)} ${date.slice(0, 4)}${time}`;
+const endpoint = `${path}/${lesson.date}.ics`;
+const occurrence = lesson.originalDate ? `les=${lesson.originalDate}` : '';
+---
+
+<button type="button" class:list={{ compact }} popovertarget={id} aria-label={label} title={compact ? label : undefined}>
+  <CalendarPlus size={compact ? 19 : 17} aria-hidden="true" />
+  {!compact && 'Zet in agenda'}
+</button>
+<ActionChoices id={id} label={label} fallback="Zet in agenda" alignEnd links={[
+  { label: 'Google Agenda', href: `${endpoint}?agenda=google${occurrence ? `&${occurrence}` : ''}` },
+  { label: 'Apple Agenda / Outlook (.ics)', href: occurrence ? `${endpoint}?${occurrence}` : endpoint, download: true },
+]} />
+
+<style>
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 15px;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 14px;
+    font-weight: 590;
+    color: var(--primary);
+  }
+
+  .compact {
+    width: 44px;
+    padding: 0;
+    border-color: transparent;
+  }
+
+  button:is(:hover, :focus-visible, :has(+ :popover-open)) {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
+</style>

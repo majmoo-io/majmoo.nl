@@ -1,0 +1,16 @@
+---
+import { Repeat2 } from 'lucide-react';
+
+interface Props { label: string }
+const { label } = Astro.props;
+---
+
+<p class="repetition"><Repeat2 size={15} aria-hidden="true" />{label}</p>
+
+<style>
+  .repetition {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+</style>

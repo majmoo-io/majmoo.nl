@@ -1,0 +1,81 @@
+---
+import { dutchZone, formatDay } from '@/catalog/schedule';
+import AgendaFilters from '@/components/AgendaFilters';
+import EventRow from '@/components/EventRow.astro';
+import Wordmark from '@/components/Wordmark.astro';
+import Site from '@/layouts/Site.astro';
+import { agendaPath } from '@/lib/agenda-path';
+import { agenda } from '@/server/public-events';
+
+interface Props {
+  past: boolean;
+}
+
+const { past } = Astro.props;
+const params = Astro.url.searchParams;
+const now = new Date();
+const { items, cities } = await agenda(params, now, past);
+const days = Map.groupBy(items, event => event.display.date);
+const year = now.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: dutchZone });
+const filtered = params.get('q') || params.get('stad');
+---
+
+<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)}>
+  <main class="split">
+    <div class="night-cover">
+      <header class="masthead"><Wordmark /></header>
+      <div class="landscape">
+        <img src="/brand/moonrise.svg" alt="" fetchpriority="high" />
+        <p>Islamitische lessen<br />en lezingen</p>
+      </div>
+    </div>
+    <div class="program">
+      <AgendaFilters past={past} params={params} cities={cities} />
+      <script is:inline>
+        // The entire GET form stays visible when scripts are unavailable.
+        const form = document.getElementById('filters');
+        const toggle = form.querySelector('.search-toggle');
+        const bar = document.getElementById('querybar');
+        const input = bar.querySelector('input');
+        function showSearch(open) {
+          bar.hidden = !open;
+          toggle.setAttribute('aria-expanded', String(open));
+          toggle.setAttribute('aria-label', open ? 'Sluit zoekveld' : 'Zoeken');
+        }
+        showSearch(Boolean(input.value));
+        toggle.hidden = false;
+        toggle.addEventListener('click', () => {
+          showSearch(bar.hidden);
+          if (!bar.hidden) input.focus();
+          else {
+            input.value = '';
+            if (input.defaultValue) form.requestSubmit();
+          }
+        });
+        const city = form.querySelector('select');
+        city.setAttribute('aria-description', 'De agenda wordt meteen bijgewerkt als je een stad kiest.');
+        city.addEventListener('change', () => form.requestSubmit());
+      </script>
+      {Array.from(days, ([date, listings]) => (
+        <section class="day">
+          <h2>
+            <time datetime={date}>{formatDay(date)}{date.slice(0, 4) !== year && ` ${date.slice(0, 4)}`}</time>
+          </h2>
+          {listings.map(event => <EventRow event={event} />)}
+        </section>
+      ))}
+      {!items.length && (
+        <div class="empty">
+          {filtered ? (
+            <>
+              <p>Geen activiteiten gevonden.</p>
+              <a href={agendaPath(past)}>Wis filters</a>
+            </>
+          ) : (
+            <p>{past ? 'Er zijn nog geen afgelopen activiteiten.' : 'Er staan nog geen activiteiten gepland.'}</p>
+          )}
+        </div>
+      )}
+    </div>
+  </main>
+</Site>

@@ -1,0 +1,47 @@
+---
+import { ChevronDown } from 'lucide-react';
+import { street } from '@/catalog/location';
+import type { Details } from '@/catalog/recurrence';
+import ActionChoices from '@/components/ActionChoices.astro';
+
+interface Props { lesson: Details }
+const { lesson } = Astro.props;
+const address = street(lesson);
+const id = `kaart-${lesson.date}`;
+const label = `${address} openen in kaarten`;
+---
+
+{lesson.locationName && <div dir="auto">{lesson.locationName}</div>}
+{lesson.address ? (
+  <>
+    <button type="button" popovertarget={id} aria-label={label}>
+      <bdi>{address}</bdi><ChevronDown size={16} aria-hidden="true" />
+    </button>
+    <ActionChoices id={id} label={label} fallback={address} links={[
+      { label: 'Apple Maps', href: `https://maps.apple.com/?${new URLSearchParams({ q: address })}` },
+      { label: 'Google Maps', href: `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: address })}` },
+    ]} />
+  </>
+) : address && <bdi>{address}</bdi>}
+
+<style>
+  button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    max-width: 100%;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-color: var(--muted-foreground);
+    text-underline-offset: 4px;
+  }
+
+  div + button { margin-block: -6px }
+  bdi { text-wrap: balance }
+  svg { flex: none; color: var(--primary) }
+  button:is(:hover, :focus-visible, :has(+ :popover-open)) {
+    color: var(--primary);
+    text-decoration-color: currentColor;
+  }
+</style>
