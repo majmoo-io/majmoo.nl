@@ -1,0 +1,13 @@
+# Send only application build inputs, even when building from a developer checkout.
+**
+!package.json
+!package-lock.json
+!astro.config.mjs
+!tsconfig.json
+!src/
+!public/
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+**/.env*
+**/.npmrc
+**/node_modules

@@ -91,6 +91,26 @@ Migration `0006` adds attendance fields. Existing listings start with all
 three answers unknown. Migration `0007` adds optional social links to
 organisations and their event snapshots. Existing records start with no links.
 
+## Docker image
+
+The [Dockerfile](Dockerfile) builds the standalone Astro server on Node 24.
+It runs as `node` on port 4321. PostgreSQL and S3 run separately.
+
+```sh
+docker build -t majmoo:local .
+docker run --rm --env-file /path/to/majmoo.env -p 127.0.0.1:4321:4321 majmoo:local
+```
+
+Keep the runtime file outside the checkout. Supply `DATABASE_URL`, `SITE_ORIGIN`,
+`PUBLISH_TOKEN`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`,
+`S3_SECRET_ACCESS_KEY` and `S3_BUCKET` at startup. Use addresses reachable
+from the container: `127.0.0.1` inside it points to the container itself.
+Set `SITE_ORIGIN` to the public origin used in published links.
+
+Before deploying, run `npm ci` and `npm run db:migrate` once from the matching
+source revision with the target `DATABASE_URL`. Starting a replica does not
+run migrations. The image contains neither the development `.env` nor test data.
+
 ## Verification
 
 With Compose running:
