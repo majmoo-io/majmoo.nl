@@ -31,7 +31,7 @@
 
 **Files:** `src/catalog/{recurrence,calendar}.ts`, `src/server/public-events.ts`, `src/pages/agenda.ics.ts`, `src/pages/[org]/[slug]/[date].ics.ts`, `tests/{calendar,recurrence}.test.ts`, `tests/{subscription,database-errors}.spec.ts`.
 
-**Interfaces:** `subscriptionOccurrences(series: Series, details: Details, now: Date): Occurrence[]`, `subscriptionEntries(now: Date): Promise<CalendarEntry[]>`, `subscriptionCalendar(entries: CalendarEntry[], site: URL, now: Date): string`, `calendarUid(slug: string, originalDate?: string): string`. Entries carry the lesson, slug, canonical path and revision.
+**Interfaces:** `subscriptionOccurrences(series: Series, details: Details, now: Date): Occurrence[]`, `subscriptionEntries(now: Date): Promise<CalendarEntry[]>`, `subscriptionCalendar(entries: CalendarEntry[], site: URL): string`, `calendarUid(slug: string, originalDate?: string): string`. Entries carry the lesson, slug, canonical path, revision and revision timestamp.
 
 - [x] Test 90 daily dates across DST (`expect(dates).toHaveLength(90)`), clock and bare-date boundaries, exceptions, confirmation, breaks and frozen ongoing lessons. Test empty and multilingual feeds, transparency, notes, folding and unknown times. Exercise a distant co-organised event, rescheduling, cancellation, withdrawal and failed reads (`expect(response.status()).toBe(503)`) over HTTP.
 - [x] Run `npm test -- tests/recurrence.test.ts tests/calendar.test.ts` and `npm run e2e -- tests/subscription.spec.ts` to confirm missing exports and route.

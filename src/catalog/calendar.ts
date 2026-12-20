@@ -13,6 +13,7 @@ export type CalendarEntry = {
   slug: string;
   publicPath: string;
   revision: number;
+  revisedAt: Date;
 };
 
 export function calendarUid(slug: string, originalDate?: string) {
@@ -48,23 +49,24 @@ export function googleCalendar(item: CalendarLesson, url: string): string {
 }
 
 function escapeText(value: string) {
-  return value.replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n');
+  return value.replace(/\f/g, ' ').replace(/[\x00-\x08\x0b\x0e-\x1f\x7f]/g, '')
+    .replace(/[\\;,]/g, '\\$&').replace(/\r\n?|\n/g, '\\n');
 }
 
-// RFC 5545 folds at 75 octets, including the space on continuation lines.
+// RFC 5545 counts the leading space on continuation lines toward the 75 octets
 function fold(line: string) {
-  let bytes = 0;
-  let result = '';
-  for (const char of line) {
-    const size = Buffer.byteLength(char);
-    if (bytes + size > 75) {
-      result += '\r\n ';
-      bytes = 1;
-    }
-    result += char;
-    bytes += size;
+  if (Buffer.byteLength(line) <= 75) return line;
+  const bytes = Buffer.from(line);
+  const parts: string[] = [];
+  let start = 0;
+  while (start < bytes.length) {
+    let end = Math.min(start + (start ? 74 : 75), bytes.length);
+    // Back up to the start of the next UTF-8 character
+    while (end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+    parts.push(bytes.toString('utf8', start, end));
+    start = end;
   }
-  return result;
+  return parts.join('\r\n ');
 }
 
 function practicalDetails(item: Details) {
@@ -105,12 +107,16 @@ export function calendarFile(item: CalendarLesson, url: string, uid: string): st
   return calendar(calendarEvent(item, url, uid, utc(new Date())));
 }
 
-export function subscriptionCalendar(entries: CalendarEntry[], site: URL, now: Date): string {
-  const stamp = utc(now);
+export function subscriptionCalendar(entries: CalendarEntry[], site: URL): string {
   const lines = ['NAME:Majmoo.nl', 'X-WR-CALNAME:Majmoo.nl'];
-  for (const { lesson, slug, publicPath, revision } of entries) {
+  // RFC 5545 requires a component even when the last event has been withdrawn
+  if (!entries.length) lines.push(
+    'BEGIN:VTIMEZONE', 'TZID:UTC', 'BEGIN:STANDARD', 'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0000', 'TZOFFSETTO:+0000', 'END:STANDARD', 'END:VTIMEZONE',
+  );
+  for (const { lesson, slug, publicPath, revision, revisedAt } of entries) {
     const url = new URL(publicPath, site).href;
-    lines.push(...calendarEvent(lesson, url, calendarUid(slug, lesson.originalDate), stamp, revision));
+    lines.push(...calendarEvent(lesson, url, calendarUid(slug, lesson.originalDate), utc(revisedAt), revision));
   }
   return calendar(lines);
 }

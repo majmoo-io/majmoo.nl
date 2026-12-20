@@ -28,6 +28,10 @@ the website. **Zet in agenda** still saves a single date.
 The calendar app decides when to refresh. Check Majmoo.nl for last-minute
 changes. Importing a downloaded file creates a one-time copy.
 
+Apply migration `0013` before deploying the feed. It gives existing events
+an initial revision timestamp at migration time. Later edits update the
+timestamp and sequence together so unchanged entries stay stable on refresh.
+
 ## License
 
 Copyright © 2026 Majmoo.nl contributors. The application code is free software

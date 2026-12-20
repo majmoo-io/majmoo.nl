@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "revised_at" timestamp with time zone DEFAULT now() NOT NULL;

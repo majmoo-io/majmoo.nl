@@ -29,6 +29,7 @@ export const events = pgTable('events', {
   key: text().primaryKey(),
   slug: uuid().defaultRandom().notNull().unique(),
   revision: integer().notNull().default(1),
+  revisedAt: timestamp('revised_at', { withTimezone: true }).notNull().defaultNow(),
   state: text({ enum: ['published', 'withdrawn'] }).notNull().default('published'),
   title: text().notNull(),
   kind: text({ enum: ['Les', 'Lezing'] }).notNull(),

@@ -10,24 +10,39 @@ const file = (item: Details) => calendarFile(item, url, 'test@majmoo.nl');
 const google = (item: Details) => new URL(googleCalendar(item, url)).searchParams;
 
 const site = new URL('https://majmoo.nl');
-const now = new Date('2026-12-20T11:00:00Z');
+const revisedAt = new Date('2026-12-18T18:24:11Z');
 
 it('returns a named empty subscription when nothing is scheduled', () => {
-  const data = subscriptionCalendar([], site, now);
+  const data = subscriptionCalendar([], site);
   expect(data).toMatch(/^BEGIN:VCALENDAR\r\nVERSION:2.0\r\n/);
   expect(data).toContain('X-WR-CALNAME:Majmoo.nl\r\n');
+  expect(data).toContain('BEGIN:VTIMEZONE\r\nTZID:UTC\r\nBEGIN:STANDARD\r\n');
+  expect(data).toContain('DTSTART:19700101T000000\r\nTZOFFSETFROM:+0000\r\nTZOFFSETTO:+0000\r\n');
+  expect(data).toContain('END:STANDARD\r\nEND:VTIMEZONE\r\n');
   expect(data).not.toContain('VEVENT');
   expect(data.endsWith('END:VCALENDAR\r\n')).toBe(true);
 });
 
+it('keeps forbidden control characters out of calendar text without losing tabs or line breaks', () => {
+  const data = file({ ...lesson, title: 'Les\u0007 1', description: 'Dag\t1\fPagina 2\u007f\nEinde' });
+  expect(data).toContain('SUMMARY:Les 1\r\n');
+  expect(data).toContain('DESCRIPTION:Dag\t1 Pagina 2\\nEinde');
+});
+
+it('keeps the stored revision time on refresh', () => {
+  const entry = { lesson, slug: 'lesson', publicPath: '/agenda/les', revision: 1, revisedAt };
+  const data = subscriptionCalendar([entry], site);
+  expect(data).toContain('DTSTAMP:20261218T182411Z\r\n');
+});
+
 it('exports free occurrences with stable identities, practical notes and no alarms', () => {
-  const base = { publicPath: '/agenda/les', revision: 3, slug: 'example' };
+  const base = { publicPath: '/agenda/les', revision: 3, slug: 'example', revisedAt };
   const data = subscriptionCalendar([
     { ...base, lesson: { ...lesson, originalDate: '2098-12-31', startTime: '19:30', speakers: ['Ali', 'باسم'],
       organisers: [{ name: 'De Bron', description: null }], spokenLanguages: ['ar', 'nl'], online: true,
       livestreams: [{ label: 'Luister\nBEGIN:VALARM', url: 'https://example.org/live' }] } },
     { ...base, slug: 'another', lesson },
-  ], site, now);
+  ], site);
   for (const line of data.split('\r\n')) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
   const text = data.replaceAll('\r\n ', '');
   expect(text.match(/^BEGIN:VEVENT/gm)).toHaveLength(2);

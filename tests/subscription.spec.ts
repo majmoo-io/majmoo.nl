@@ -1,5 +1,8 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { eq } from 'drizzle-orm';
+import { db } from '../src/server/db.ts';
+import { events } from '../src/server/schema.ts';
 import { agent, createEvent, organisation } from './agent.ts';
 
 async function feed(request: APIRequestContext) {
@@ -31,10 +34,12 @@ test('a moved occurrence keeps its UID across refreshes and a cancellation disap
   const date = day.toString();
   const moved = day.add({ days: 1 }).toString();
   const item = await createEvent(request, { date, kind: 'Les', recurrence: { frequency: 'weekly', weeks: 8 } });
+  await db.update(events).set({ revisedAt: new Date('2025-01-02T03:04:05Z') }).where(eq(events.key, item.key));
   const uid = `UID:${item.slug}-${date}@majmoo.nl`;
   const before = (await feed(request)).filter(e => e.includes(item.slug));
   expect(before).toHaveLength(8);
   expect(before.find(e => e.includes(uid))).toContain('SEQUENCE:1');
+  expect(before.find(e => e.includes(uid))).toContain('DTSTAMP:20250102T030405Z');
   const revision = await agent(request, 'PATCH', `events/${item.key}`, { revision: 1, changes: {
     recurrence: { exceptions: [
       { date, moveTo: moved, city: 'Leiden', spokenLanguages: ['en'] },
@@ -46,6 +51,9 @@ test('a moved occurrence keeps its UID across refreshes and a cancellation disap
   expect(after).toHaveLength(7);
   const entry = after.find(e => e.includes(uid));
   expect(entry).toContain('SEQUENCE:2');
+  expect(entry).toMatch(/^DTSTAMP:\d{8}T\d{6}Z/m);
+  expect(entry).not.toContain('DTSTAMP:20250102T030405Z');
+  expect((await feed(request)).find(e => e.includes(uid))).toBe(entry);
   expect(entry).toContain(`DTSTART;VALUE=DATE:${moved.replaceAll('-', '')}`);
   expect(entry).toContain('LOCATION:Leiden');
   expect(entry).toContain('Voertaal: Engels');

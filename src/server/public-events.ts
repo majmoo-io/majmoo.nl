@@ -39,7 +39,8 @@ function listings() {
   const names = db.select({ name: eventSpeakers.name }).from(eventSpeakers)
     .where(sameEvent).orderBy(eventSpeakers.position);
   return db.select({
-    slug: events.slug, revision: events.revision, paths: activePaths, expiresAt: events.expiresAt, sortAt: events.sortAt,
+    slug: events.slug, revision: events.revision, revisedAt: events.revisedAt, paths: activePaths,
+    expiresAt: events.expiresAt, sortAt: events.sortAt,
     title: events.title, kind: events.kind, description: events.description,
     showOrganiser: events.showOrganiser,
     date: events.date, timeZone: events.timeZone, startTime: events.startTime,
@@ -177,7 +178,7 @@ export async function subscriptionEntries(now: Date): Promise<CalendarEntry[]> {
     const lessons = row.recurrence ? subscriptionOccurrences(row.recurrence, template, now)
       : [{ ...template, sortAt: row.sortAt.getTime(), expiresAt: row.expiresAt }];
     return lessons.map(lesson => ({
-      lesson, slug: row.slug, publicPath: row.paths[0], revision: row.revision,
+      lesson, slug: row.slug, publicPath: row.paths[0], revision: row.revision, revisedAt: row.revisedAt,
     }));
   });
 }

@@ -11,7 +11,7 @@ import { SITE_ORIGIN } from './env.ts';
 import { eventOrganisers, events, eventSpeakers, organisations, speakers } from './schema.ts';
 
 type EventRow = typeof events.$inferSelect;
-type Update = Partial<Omit<typeof events.$inferInsert, 'key' | 'slug' | 'revision'>>;
+type Update = Partial<Omit<typeof events.$inferInsert, 'key' | 'slug' | 'revision' | 'revisedAt'>>;
 type Identity = Pick<EventRow, 'key' | 'slug' | 'revision' | 'state'>;
 export type Receipt = Identity & { url: string; urls: string[] };
 
@@ -145,7 +145,8 @@ export async function reviseEvent(
       throw new EventError(409, 'revision_conflict', 'Deze activiteit is al gewijzigd of ingetrokken.', 'revision');
     }
     const values = await update(tx, current);
-    await tx.update(events).set({ ...values, revision: revision + 1 }).where(eq(events.key, key));
+    await tx.update(events).set({ ...values, revision: revision + 1, revisedAt: sql`clock_timestamp()` })
+      .where(eq(events.key, key));
     return readReceipt(tx, key);
   });
 }
