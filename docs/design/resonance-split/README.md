@@ -26,7 +26,7 @@ The portrait puts the logo and event kind above the illustration, then the title
 
 **To edit the examples:** open [covers.html](covers.html) locally for the wide cover, or [covers.html#social](covers.html#social) for the portrait. Both use the same sample text in the `<article>`. For a 1× export, capture the article at the dimensions above after the font and images load.
 
-**For future `og:image` generation:** start with [task 0002](../../../tasks/in-progress/0002-event-link-previews.md). Use the event's published details, omit missing fields and keep the title and date readable at link-preview size. The example is a design study. Organiser flyers are separate originals.
+**For `og:image` generation:** see [task 0002](../../../tasks/done/0002-event-link-previews.md) and the [preview design](../../superpowers/specs/2026-12-20-link-previews-design.md). The live cards use the full width for text. The illustrated example is a design study. Organiser flyers are separate originals.
 
 ## Reusable assets
 

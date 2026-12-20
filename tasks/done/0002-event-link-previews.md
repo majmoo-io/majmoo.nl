@@ -17,8 +17,8 @@ When an event link is shared, show a Majmoo.nl cover based on the published even
 - [x] Give titles the full width, include organisers and capitalise the footer.
 - [x] Check multiline Arabic, overnight locations and the revised cards at thumbnail size.
 - [x] Apply the latest feedback to every event preview: show available dates and times, plain organiser names and a location with Online as the fallback.
-- [ ] Review the branch and verify both production containers before rollout.
-- [ ] Verify sharing from a public URL, image refresh on corrections and withdrawal behaviour. Keep the original organiser flyer intact.
+- [x] Review the branch and verify both production containers before rollout.
+- [x] Verify sharing from a public URL, image refresh on corrections and withdrawal behaviour. Keep the original organiser flyer intact.
 
 ## Scratchpad
 
@@ -33,3 +33,6 @@ When an event link is shared, show a Majmoo.nl cover based on the published even
 - GPT-6.3 Astra Fast: Pushed `1c193d3` to `main` for the [Docker release](https://github.com/majmoo-io/majmoo.nl/actions/runs/50661969217). Updated the main checkout by fast-forward, installed the new locked dependencies, reran the unit tests, type check and build, and saved the same example images in `.impeccable/review/previews/` in both checkouts. Release checks continue here.
 - GPT-6.3 Astra Fast: Before deployment the user changed the series rule, removed the organiser label and specified Online as the missing-place fallback. Hold `1c193d3` out of production. Use the same public occurrence and location order as the agenda, omitting stale dates on unconfirmed series.
 - GPT-6.3 Astra Fast: Reproduced the differences in five unit tests and the preview browser suite. The revised images and metadata follow the displayed date, time and place, including a moved lesson in Delft. Checked the JPEGs at full and chat sizes, including Al-Aqida on 24 December at 19:00, a date without a time and a place without a confirmed date. All 122 unit tests and 92 browser tests passed, as did Astro diagnostics and the production build.
+- GPT-6.3 Astra Fast: [Release 50663078166](https://github.com/majmoo-io/majmoo.nl/actions/runs/50663078166) passed both production image checks, the browser suite and publishing. The registry digest `sha256:e482b1690d37aaa8d89d35984ef35e597a9d2b6eeb3b0bb1716a0b04e1d98827` matches the checked index and both Linux architectures report `cea758a`. No database changes since production `cbbd4e4`.
+- GPT-6.3 Astra Fast: The rendered change affected only the agenda image. The Kubernetes server dry run passed. Local signature verification and Flux source verification both succeeded. Flux applied the signed revision and the rollout reached 1/1 ready.
+- GPT-6.3 Astra Fast: Checked the live agenda, archive and all seven published event pages without JavaScript. Each returned matching Open Graph and Twitter metadata and a distinct 1200 × 630 JPEG with `no-store`. The two series showed their displayed date, 19:00 and Online. Checked the event and image responses using WhatsApp, Twitter and Facebook crawler user agents, a 404 for an invalid image version, and byte equality of the original Amsterdam flyer. Corrections and withdrawals were exercised against disposable test data.

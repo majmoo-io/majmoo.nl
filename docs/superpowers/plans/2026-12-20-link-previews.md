@@ -66,4 +66,4 @@
 - [x] Assert `expect(active.cover.date).toBe('Zondag 27 december 2026')`, a changed image on rescheduling, `expect(cover.organisers).toBe('De Maan, De Zon')`, physical location fallbacks and `Online`. Verify the moved date, location alone for unconfirmed lessons and the dated archive via Playwright. Confirm failures against `1c193d3`.
 - [x] Show the available schedule for every event, keep location visible without a date, remove the organiser label, then inspect the JPEGs at full and chat sizes. Keep list covers undated.
 - [x] Run `npm test`, `npm run check`, `npm run build` and `E2E_BUILT=1 npm run e2e`. Commit after all checks pass.
-- [ ] Check both CI container smoke tests, promote the tested image through signed Flux, verify public URLs without JavaScript and close the task with evidence.
+- [x] Check both CI container smoke tests, promote the tested image through signed Flux, verify public URLs without JavaScript and close the task with evidence.

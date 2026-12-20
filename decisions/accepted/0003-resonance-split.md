@@ -23,4 +23,4 @@ Use the **Social** example as the colour and typography reference for [link prev
 ## Consequences
 
 - Refer to the [archived layouts and source artwork](../../docs/design/resonance-split/README.md) when building the public UI and creating new Majmoo.nl graphics.
-- Keep original organiser flyers separate from [generated Majmoo.nl covers](../../tasks/in-progress/0002-event-link-previews.md).
+- Keep original organiser flyers separate from [generated Majmoo.nl covers](../../tasks/done/0002-event-link-previews.md).
