@@ -379,10 +379,6 @@ button, select {
   line-height: 1.6;
 }
 
-.separator {
-  padding-inline: 4px;
-}
-
 .event > svg {
   justify-self: end;
   margin-top: 4px;

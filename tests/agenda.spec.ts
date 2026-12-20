@@ -110,9 +110,10 @@ test('the homepage organiser is an opt-in that survives unrelated corrections', 
     agent(request, 'PATCH', `events/${listing.key}`, { revision, changes });
   const lookup = () => agent(request, 'GET', `events?title=${term}`);
   const row = page.getByRole('link', { name: new RegExp(term) });
+  const metadata = row.locator(':scope > div > p');
 
   await page.goto(`/?q=${term}`);
-  await expect(row).toContainText('Yusuf / Rotterdam');
+  await expect(metadata).toHaveText(['Yusuf', 'Rotterdam']);
   await expect(row).not.toContainText('Masjid Al-Mukaram');
   expect(await (await lookup()).json()).toMatchObject([{ showOrganiser: false }]);
 
@@ -120,13 +121,13 @@ test('the homepage organiser is an opt-in that survives unrelated corrections', 
   expect((await update(2, { description: 'Programma volgt.' })).status()).toBe(200);
   expect(await (await lookup()).json()).toMatchObject([{ showOrganiser: true }]);
   await page.reload();
-  await expect(row).toContainText('Yusuf / Masjid Al-Mukaram - Rotterdam');
+  await expect(metadata).toHaveText(['Yusuf', 'Masjid Al-Mukaram - Rotterdam']);
   await expect(row).not.toContainText('Partner');
   await checkWidths(page);
 
   expect((await update(3, { showOrganiser: false })).status()).toBe(200);
   await page.reload();
-  await expect(row).toContainText('Yusuf / Rotterdam');
+  await expect(metadata).toHaveText(['Yusuf', 'Rotterdam']);
   await expect(row).not.toContainText('Masjid Al-Mukaram');
 });
 

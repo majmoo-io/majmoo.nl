@@ -36,10 +36,13 @@ const endDay = !startTime && endDate !== date
   </span>
   <div>
     <h3 dir="auto">{event.title}</h3>
-    {(event.speakers.length > 0 || organiser || location) && (
+    {event.speakers.length > 0 && (
       <p>
         {event.speakers.map((name, i) => <>{i > 0 && ', '}<bdi dir="auto">{name}</bdi></>)}
-        {event.speakers.length > 0 && (organiser || location) && <span class="separator"> / </span>}
+      </p>
+    )}
+    {(organiser || location) && (
+      <p>
         {organiser && <bdi dir="auto">{organiser}</bdi>}
         {organiser && location && ' - '}
         {location && <bdi dir="auto">{location}</bdi>}
