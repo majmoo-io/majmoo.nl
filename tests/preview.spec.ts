@@ -51,7 +51,8 @@ test('Arabic event paths resolve to their own dated cover without a placeholder 
   const { tags, local } = await card(page, event.url, path);
   expect(local).toContain(`/og${path}.jpg`);
   expect(tags['og:image:alt']).toContain('الدرس الأول');
-  expect(tags['og:description']).toBe('Zaterdag 19 december 2099');
+  expect(tags['og:description']).toBe('Zaterdag 19 december 2099 · Online');
+  expect(tags['og:image:alt']).toContain('Zaterdag 19 december 2099 · Online');
 });
 
 test('co-organisers share a versioned cover which changes on correction and disappears on withdrawal', async ({ request, page }) => {
@@ -66,6 +67,7 @@ test('co-organisers share a versioned cover which changes on correction and disa
   expect(first.tags['og:description']).toContain('18:20 · Amsterdam');
   expect(first.tags['og:description']).toContain('De Maan, De Zon');
   expect(first.tags['og:image:alt']).toContain('De Maan, De Zon');
+  expect(JSON.stringify(first.tags)).not.toContain('Organisatie:');
   expect(first.tags['og:image:alt']).toContain(title);
   expect((await card(page, event.url, canonical)).local).toBe(first.local);
   expect((await request.head(first.local)).headers()['content-type']).toBe('image/jpeg');
@@ -85,15 +87,20 @@ test('co-organisers share a versioned cover which changes on correction and disa
   expect(withdrawn.headers()['cache-control']).toBe('no-store');
 });
 
-test('series omit the next lesson and pause status while archived dates retain their details', async ({ page, request }) => {
+test('series use the displayed lesson time and place, including a moved lesson', async ({ page, request }) => {
   const org = await organisation(request, 'Stichting Onderwijs');
   const next = await createEvent(request, { date: '2099-01-01', kind: 'Les', city: 'Leiden', organiserIds: [org.id],
-    recurrence: { frequency: 'weekly', exceptions: [{ date: '2099-01-01', moveTo: '2099-01-02', city: 'Delft' }] } });
+    startTime: '19:00',
+    recurrence: { frequency: 'weekly', exceptions: [{ date: '2099-01-01', moveTo: '2099-01-02', city: 'Delft', startTime: '20:15' }] } });
   const active = await card(page, next.url, new URL(next.url).pathname);
-  expect(active.tags['og:description']).toContain('Stichting Onderwijs');
-  expect(JSON.stringify(active.tags)).not.toMatch(/januari|Leiden|Delft/);
+  for (const field of ['og:description', 'og:image:alt']) {
+    expect(active.tags[field]).toContain('2 januari 2099 · 20:15 · Delft · Stichting Onderwijs');
+    expect(active.tags[field]).not.toMatch(/19:00|Leiden|Organisatie:/);
+  }
   await expect(page.getByRole('main')).toContainText('2 januari 2099');
+});
 
+test('a paused series still shows its location and dated archive links retain their dates', async ({ page, request }) => {
   const past = await createEvent(request, { kind: 'Les', date: '2021-01-06', city: 'Haarlem',
     recurrence: { frequency: 'weekly', confirmEveryMonths: 1 } });
   await db.update(events).set({ recurrence: sql`${events.recurrence} || jsonb_build_object(
@@ -102,7 +109,9 @@ test('series omit the next lesson and pause status while archived dates retain t
   const path = new URL(past.url).pathname;
   const paused = await card(page, path, path);
   expect([paused.tags['og:description'], paused.tags['og:image:alt']].join(' '))
-    .not.toMatch(/volgende les|bevestigd|Haarlem|2021/);
+    .not.toMatch(/volgende les|bevestigd|2021/);
+  expect(paused.tags['og:description']).toBe('Haarlem');
+  expect(paused.tags['og:image:alt']).toContain('Haarlem');
   await expect(page.getByRole('main')).toContainText('De volgende les is nog niet bevestigd.');
   const dated = `${path}/2021-02-03`;
   const archived = await card(page, dated, dated);

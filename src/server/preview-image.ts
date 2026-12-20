@@ -105,7 +105,7 @@ export async function renderPreview({ cover }: Preview): Promise<Buffer> {
   type(ctx, 32, 600);
   ctx.fillText(cover.kind, right - ctx.measureText(cover.kind).width, 88);
 
-  const bottom = cover.date ? 470 : 540;
+  const bottom = cover.date ? 470 : cover.details ? 510 : 540;
   const speakers = block(ctx, cover.speakers, 40, 600, 2, -0.015);
   const organisers = block(ctx, cover.organisers, 34, 500, 2);
   const speakerGap = speakers.height ? 30 : 0;
@@ -129,12 +129,12 @@ export async function renderPreview({ cover }: Preview): Promise<Buffer> {
   const domain = 'Majmoo.nl';
   const domainLeft = right - ctx.measureText(domain).width;
   ctx.fillText(domain, domainLeft, 574);
-  if (cover.date) {
+  if (cover.details) {
     ctx.fillStyle = '#343934';
     ctx.fillRect(left, bottom, width, 2);
     ctx.fillStyle = white;
     type(ctx, 34, 700);
-    ctx.fillText(cover.date, left, cover.details ? 528 : 550);
+    if (cover.date) ctx.fillText(cover.date, left, 528);
     type(ctx, 32, 500);
     const [details = ''] = wrapText(cover.details, domainLeft - left - 40, 1, text => ctx.measureText(text).width).rows;
     ctx.fillText(details, left, 574);

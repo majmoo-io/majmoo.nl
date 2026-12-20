@@ -18,7 +18,7 @@
 ## Review Focus
 
 - A correction or withdrawal invalidates cached event artwork.
-- A series preview must stay the same when the next lesson changes or is unconfirmed.
+- A series preview must follow the displayed lesson, including moves, and omit obsolete dates when unconfirmed.
 - A date without a start time must not show midnight.
 - Mixed scripts and long words must leave the date readable.
 - A co-organiser or dated link must identify the same occurrence as the page.
@@ -56,4 +56,14 @@
 - [x] Assert `expect(paused).toEqual(active)` for the same series, `expect(cover.organisers).toContain('De Maan, De Zon')`, dated archive details, an always-visible footer and separated Arabic lines. Run `npm test -- tests/preview.test.ts` and the preview Playwright suite against the old build. Expect missing organisers and old schedule text.
 - [x] Use the public organisers irrespective of the agenda row setting. Remove the scene, measure line extents and reserve the capitalised footer. Keep one-off and archived dates visible. Bump the layout revision.
 - [x] Run `npm run check`, `npm test`, `npm run build` and `E2E_BUILT=1 npm run e2e`. Expect all tests to pass. Inspect 1200 × 630 and 400 × 210 examples and commit.
+
+### Task 4: Consistent event details after preview feedback
+
+**Files:** `src/server/preview.ts`, `src/server/preview-image.ts`, `tests/preview.test.ts`, `tests/preview.spec.ts`, `DESIGN.md`.
+
+**Interfaces:** Keep `eventPreview(event: PublicEvent): Preview` and `renderPreview(preview: Preview): Promise<Buffer>`. Reuse `display` and the agenda's location order.
+
+- [x] Assert `expect(active.cover.date).toBe('Zondag 27 december 2026')`, a changed image on rescheduling, `expect(cover.organisers).toBe('De Maan, De Zon')`, physical location fallbacks and `Online`. Verify the moved date, location alone for unconfirmed lessons and the dated archive via Playwright. Confirm failures against `1c193d3`.
+- [x] Show the available schedule for every event, keep location visible without a date, remove the organiser label, then inspect the JPEGs at full and chat sizes. Keep list covers undated.
+- [x] Run `npm test`, `npm run check`, `npm run build` and `E2E_BUILT=1 npm run e2e`. Commit after all checks pass.
 - [ ] Check both CI container smoke tests, promote the tested image through signed Flux, verify public URLs without JavaScript and close the task with evidence.

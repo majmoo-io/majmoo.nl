@@ -26,7 +26,7 @@ test('a chat preview starts with the displayed Dutch schedule and includes both 
 test('date-only and online events omit absent details and misleading locations', () => {
   const bare = { ...event, display: { date: '2026-12-27' }, speakers: [], city: undefined };
   const preview = eventPreview(bare);
-  expect(preview.description).toContain('Zondag 27 december 2026');
+  expect(preview.description).toBe('Zondag 27 december 2026 · Online');
   expect(preview.description).not.toMatch(/00:00|undefined|·\s*$/);
   const online = eventPreview({ ...event, online: true, womenInPerson: false, menInPerson: false });
   expect(online.description).toContain('Online');
@@ -35,22 +35,43 @@ test('date-only and online events omit absent details and misleading locations',
     .toContain('Tot 16:00');
 });
 
-test('series previews keep the people and omit all next-lesson information', () => {
+test('a physical venue, address or postal code takes precedence over the missing-location fallback', () => {
+  const place = { ...event, city: undefined, address: 'Singel 42', postalCode: '1012 AB' };
+  expect(eventPreview({ ...place, locationName: 'De Horizon' }).cover.details).toBe('18:20 · De Horizon');
+  expect(eventPreview(place).cover.details).toBe('18:20 · Singel 42');
+  expect(eventPreview({ ...place, address: undefined }).cover.details).toBe('18:20 · 1012 AB');
+  expect(eventPreview({ ...event, city: undefined }).cover.details).toBe('18:20 · Online');
+});
+
+test('a series uses the same displayed schedule and place as a one-off and refreshes when moved', () => {
   const series = { ...event, repetition: 'Wekelijks', organisers: [{ name: 'De Maan', description: null }] };
   const active = eventPreview(series);
-  const paused = eventPreview({ ...series, message: 'De volgende les is nog niet bevestigd.' });
-  expect(paused).toEqual(active);
-  expect(eventPreview({ ...series, display: { date: '2027-01-03' }, city: 'Utrecht' })).toEqual(active);
-  expect(active.description).toContain('Ustaadh Abulfadl, Ustaadh Said Aberkan');
-  expect(active.alt).toContain('De Maan');
-  expect(JSON.stringify(active)).not.toMatch(/december|18:20|Amsterdam|volgende les|Wekelijks/);
+  expect(active.cover.date).toBe('Zondag 27 december 2026');
+  expect(active.cover.details).toBe('18:20 · Amsterdam');
+  expect(active).toEqual(eventPreview({ ...event, organisers: series.organisers }));
+  const moved = eventPreview({ ...series, display: { date: '2027-01-03' }, city: 'Utrecht' });
+  expect(moved.imagePath).not.toBe(active.imagePath);
+  expect(moved.description).toBe('Zondag 3 januari 2027 · Utrecht · Ustaadh Abulfadl, Ustaadh Said Aberkan · De Maan');
+});
+
+test('without a confirmed lesson the card still shows a place without recycling a date or time', async () => {
+  const paused = { ...event, repetition: 'Wekelijks', message: 'De volgende les is nog niet bevestigd.' };
+  const card = eventPreview(paused);
+  expect(JSON.stringify(card)).not.toMatch(/december|18:20|volgende les|Wekelijks/);
+  expect(card.cover.details).toBe('Amsterdam');
+  const online = eventPreview({ ...paused, city: undefined });
+  expect(online.cover.details).toBe('Online');
+  const footer = async (data: typeof card) => sharp(await renderPreview(data))
+    .extract({ left: 50, top: 530, width: 650, height: 75 }).raw().toBuffer();
+  expect((await footer(card)).equals(await footer(online))).toBe(false);
 });
 
 test('organiser names appear on the image even when the agenda row omits them', async () => {
   const organisers = ['De Maan', 'De Zon'].map(name => ({ name, description: null }));
   const both = eventPreview({ ...event, organisers });
   const single = eventPreview({ ...event, organisers: organisers.slice(0, 1) });
-  expect(both.cover.organisers).toContain('De Maan, De Zon');
+  expect(both.cover.organisers).toBe('De Maan, De Zon');
+  expect(JSON.stringify(both)).not.toContain('Organisatie:');
   expect(both.alt).toContain('De Maan, De Zon');
   expect(both.description).toContain('De Maan, De Zon');
   expect(single.imagePath).not.toBe(both.imagePath);

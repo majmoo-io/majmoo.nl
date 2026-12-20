@@ -30,7 +30,7 @@ function compact(value: string, limit: number) {
 }
 
 function preview(path: string, title: string, description: string, cover: Cover): Preview {
-  const version = createHash('sha256').update('layout-2:').update(JSON.stringify(cover)).digest('hex').slice(0, 16);
+  const version = createHash('sha256').update('layout-3:').update(JSON.stringify(cover)).digest('hex').slice(0, 16);
   return {
     title: `${title} · Majmoo.nl`,
     description: compact(description, 240),
@@ -50,7 +50,9 @@ export function agendaPreview(past: boolean): Preview {
 }
 
 function schedule(event: PublicEvent) {
-  if (event.repetition || event.message) return { date: '', details: '' };
+  const place = onlineOnly(event) ? 'Online'
+    : event.city || event.locationName || event.address || event.postalCode || 'Online';
+  if (event.message) return { date: '', details: compact(place, 140) };
   const { date, startTime, startSeason, endDate, endTime, endSeason } = event.display;
   const until = endDate && new Date(endDate).toLocaleDateString('nl-NL', {
     day: 'numeric', month: 'short', timeZone: 'UTC',
@@ -59,7 +61,6 @@ function schedule(event: PublicEvent) {
   const clock = startTime
     ? [startTime, startSeason]
     : endTime ? ['Tot', until, endTime, endSeason] : [];
-  const place = onlineOnly(event) ? 'Online' : event.city || event.locationName;
   const details = [clock.filter(Boolean).join(' '), place].filter(Boolean).join(' · ');
   return { date: `${formatDay(date)} ${date.slice(0, 4)}`, details: compact(details, 140) };
 }
@@ -67,9 +68,8 @@ function schedule(event: PublicEvent) {
 export function eventPreview(event: PublicEvent): Preview {
   const title = compact(event.title, 260);
   const speakers = compact(event.speakers.join(', '), 220);
-  const names = event.organisers.map(org => org.name).join(', ');
-  const organisers = names ? compact(`Organisatie: ${names}`, 220) : '';
+  const organisers = compact(event.organisers.map(org => org.name).join(', '), 220);
   const { date, details } = schedule(event);
-  const description = [date, details, speakers, organisers].filter(Boolean).join(' · ') || `${event.kind} · ${title}`;
+  const description = [date, details, speakers, organisers].filter(Boolean).join(' · ');
   return preview(event.publicPath, title, description, { kind: event.kind, title, speakers, organisers, date, details });
 }
