@@ -97,6 +97,66 @@ test('immediately readable', async ({ request, page }) => {
   await expect(row).toHaveCount(0);
 });
 
+test('the homepage organiser is an opt-in that survives unrelated corrections', async ({ request, page }) => {
+  const term = randomUUID();
+  const host = await organisation(request, 'Masjid Al-Mukaram');
+  const partner = await organisation(request, 'Partner');
+  const speakerId = await speaker(request, 'Yusuf');
+  const listing = await createEvent(request, {
+    title: `Conferentie ${term}`, date: '2099-12-28', city: 'Rotterdam',
+    speakerIds: [speakerId], organiserIds: [host.id, partner.id],
+  });
+  const update = (revision: number, changes: object) =>
+    agent(request, 'PATCH', `events/${listing.key}`, { revision, changes });
+  const lookup = () => agent(request, 'GET', `events?title=${term}`);
+  const row = page.getByRole('link', { name: new RegExp(term) });
+
+  await page.goto(`/?q=${term}`);
+  await expect(row).toContainText('Yusuf / Rotterdam');
+  await expect(row).not.toContainText('Masjid Al-Mukaram');
+  expect(await (await lookup()).json()).toMatchObject([{ showOrganiser: false }]);
+
+  expect((await update(1, { showOrganiser: true })).status()).toBe(200);
+  expect((await update(2, { description: 'Programma volgt.' })).status()).toBe(200);
+  expect(await (await lookup()).json()).toMatchObject([{ showOrganiser: true }]);
+  await page.reload();
+  await expect(row).toContainText('Yusuf / Masjid Al-Mukaram - Rotterdam');
+  await expect(row).not.toContainText('Partner');
+  await checkWidths(page);
+
+  expect((await update(3, { showOrganiser: false })).status()).toBe(200);
+  await page.reload();
+  await expect(row).toContainText('Yusuf / Rotterdam');
+  await expect(row).not.toContainText('Masjid Al-Mukaram');
+});
+
+test('an opted-in row handles missing or matching organiser and location', async ({ request, page }) => {
+  const term = randomUUID();
+  const org = await organisation(request, 'De Horizon');
+  const inputs = [
+    { title: `Zonder locatie ${term}`, organiserIds: [org.id], recurrence: { frequency: 'weekly', weeks: 2 } },
+    { title: `Zelfde locatie ${term}`, organiserIds: [org.id], locationName: 'De Horizon ' },
+    { title: `Zonder organisator ${term}`, city: 'Arnhem' },
+    { title: `Online ${term}`, organiserIds: [org.id], city: 'Arnhem', online: true, womenInPerson: false, menInPerson: false },
+    { title: `Historische bijeenkomst ${term}`, organiserIds: [org.id], city: 'Arnhem', date: '2000-01-01' },
+  ];
+  for (const input of inputs) {
+    const response = await agent(request, 'POST', 'events', {
+      key: randomUUID(), kind: 'Lezing', date: '2099-12-28', showOrganiser: true, ...input,
+    });
+    expect(response.status()).toBe(200);
+  }
+  await page.goto(`/?q=${term}`);
+  for (const title of ['Zonder locatie', 'Zelfde locatie']) {
+    const metadata = page.getByRole('link', { name: new RegExp(title) }).locator(':scope > div > p');
+    await expect(metadata).toHaveText('De Horizon');
+  }
+  await expect(page.getByRole('link', { name: /Zonder organisator/ }).locator('p')).toHaveText('Arnhem');
+  await expect(page.getByRole('link', { name: /Online/ }).locator('p')).toHaveText('De Horizon - Online');
+  await page.goto(`/afgelopen?q=${term}`);
+  await expect(page.getByRole('link', { name: new RegExp(term) }).locator('p')).toHaveText('Arnhem');
+});
+
 test('the archive, legacy link and canonical point to the same readable event', async ({ request, page }) => {
   const topic = randomUUID().slice(0, 8);
   const org = await organisation(request, 'Moskee De Horizon');
@@ -295,7 +355,7 @@ test('browse by period, search and city', async ({ request, page }) => {
   await expect(page).toHaveURL('/afgelopen');
   await expect(select).toHaveValue('');
   await expect(query).toBeHidden();
-  await expect(page.getByRole('link', { name: 'Afgelopen' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Afgelopen', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator(`a[href="${new URL(recent.url).pathname}"]`)).toBeVisible();
 });
 

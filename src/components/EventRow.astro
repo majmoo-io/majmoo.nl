@@ -8,10 +8,13 @@ import type { PublicEvent } from '@/server/public-events';
 
 interface Props {
   event: PublicEvent;
+  past: boolean;
 }
 
-const { event } = Astro.props;
-const location = onlineOnly(event) ? 'Online' : event.city || event.locationName || event.address || event.postalCode;
+const { event, past } = Astro.props;
+const organiser = !past && event.showOrganiser ? event.organisers[0]?.name : undefined;
+const place = onlineOnly(event) ? 'Online' : event.city || event.locationName || event.address || event.postalCode;
+const location = place?.trim() === organiser?.trim() ? undefined : place;
 const { date, startTime, endTime, endDate = date, startSeason, endSeason } = event.display;
 const season = startTime ? startSeason : endSeason;
 const endDay = !startTime && endDate !== date
@@ -33,10 +36,12 @@ const endDay = !startTime && endDate !== date
   </span>
   <div>
     <h3 dir="auto">{event.title}</h3>
-    {(event.speakers.length > 0 || location) && (
+    {(event.speakers.length > 0 || organiser || location) && (
       <p>
         {event.speakers.map((name, i) => <>{i > 0 && ', '}<bdi dir="auto">{name}</bdi></>)}
-        {event.speakers.length > 0 && location && <span class="separator"> / </span>}
+        {event.speakers.length > 0 && (organiser || location) && <span class="separator"> / </span>}
+        {organiser && <bdi dir="auto">{organiser}</bdi>}
+        {organiser && location && ' - '}
         {location && <bdi dir="auto">{location}</bdi>}
       </p>
     )}

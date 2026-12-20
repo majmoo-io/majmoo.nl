@@ -62,7 +62,7 @@ const filtered = params.get('q') || params.get('stad') || language;
           <h2>
             <time datetime={date}>{formatDay(date)}{date.slice(0, 4) !== year && ` ${date.slice(0, 4)}`}</time>
           </h2>
-          {listings.map(event => <EventRow event={event} />)}
+          {listings.map(event => <EventRow {event} {past} />)}
         </section>
       ))}
       {!items.length && (

@@ -33,6 +33,7 @@ export const events = pgTable('events', {
   title: text().notNull(),
   kind: text({ enum: ['Les', 'Lezing'] }).notNull(),
   description: text(),
+  showOrganiser: boolean('show_organiser').notNull().default(false),
   // Keep the submitted wall times as HH:mm; PostgreSQL time adds seconds on read.
   date: date({ mode: 'string' }).notNull(),
   timeZone: text('time_zone').notNull().default('Europe/Amsterdam'),

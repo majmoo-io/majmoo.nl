@@ -76,6 +76,7 @@ function eventValues(input: EventInput, anchorBounds?: Pick<EventRow, 'sortAt' |
   }
   return {
     title: input.title, kind: input.kind, description: input.description ?? null,
+    showOrganiser: input.showOrganiser ?? false,
     date: input.date, timeZone: input.timeZone ?? dutchZone, startTime: input.startTime ?? null,
     endDate: input.endDate ?? null, endTime: input.endTime ?? null,
     locationName: input.locationName ?? null, address: input.address ?? null,
@@ -166,6 +167,7 @@ export async function correct(key: string, revision: number, changes: EventChang
     const organiserIds = hosts.map(row => row.organisationId);
     const merged = {
       key, title: current.title, kind: current.kind, description: current.description,
+      showOrganiser: current.showOrganiser,
       date: current.date, timeZone: current.timeZone, startTime: current.startTime,
       endDate: current.endDate, endTime: current.endTime,
       locationName: current.locationName, address: current.address, postalCode: current.postalCode,
@@ -218,6 +220,7 @@ export async function findEvents(title?: string, date?: string, status?: string)
     .where(eq(eventOrganisers.eventKey, events.key)).orderBy(eventOrganisers.position);
   const rows = await db.select({
     ...receiptFields, title: events.title, date: events.date, kind: events.kind, recurrence: events.recurrence,
+    showOrganiser: events.showOrganiser,
     timeZone: events.timeZone, startTime: events.startTime, endTime: events.endTime, endDate: events.endDate,
     speakerIds: sql<string[]>`array${ids}`, organiserIds: sql<string[]>`array${organisers}`,
     locationName: events.locationName, address: events.address, postalCode: events.postalCode, city: events.city,

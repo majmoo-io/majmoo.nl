@@ -8,6 +8,7 @@ import { agent, createEvent, organisation } from './agent.ts';
 const emptyDetails = {
   timeZone: 'Europe/Amsterdam', startTime: null, endTime: null, endDate: null,
   locationName: null, address: null, postalCode: null, city: null, organiserIds: [],
+  showOrganiser: false,
   womenInPerson: null, menInPerson: null, online: null, spokenLanguages: null, livestreams: [],
 };
 

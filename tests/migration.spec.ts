@@ -45,7 +45,7 @@ for (const populated of [false, true]) {
             join event_organisers o on o.event_key=e.key and o.position=0 join event_speakers s on s.event_key=e.key`;
           expect(event).toMatchObject({
             key: 'les', slug, revision: 5, state: 'withdrawn', path: '/oud/les-2026-01-01',
-            time_zone: 'Europe/Amsterdam', spoken_languages: null, previously_started: false, livestreams: [],
+            time_zone: 'Europe/Amsterdam', spoken_languages: null, previously_started: false, livestreams: [], show_organiser: false,
             location_name: 'Zaal', address: 'Plein 9', city: 'Leiden', postal_code: null,
             women_in_person: null, men_in_person: null, online: null,
             organisation_id: former, name: 'Oud', snapshot: 'Historisch', socials: [], speaker: 'Ali', flyer_version: flyer,

@@ -16,6 +16,7 @@ export type PublicEvent = Details & {
   sortAt: number;
   expiresAt: Date;
   display: DisplaySchedule;
+  showOrganiser: boolean;
   repetition?: string;
   originalDate?: string;
   following?: DisplayOccurrence[];
@@ -37,6 +38,7 @@ function listings() {
   return db.select({
     slug: events.slug, paths: activePaths, expiresAt: events.expiresAt, sortAt: events.sortAt,
     title: events.title, kind: events.kind, description: events.description,
+    showOrganiser: events.showOrganiser,
     date: events.date, timeZone: events.timeZone, startTime: events.startTime,
     endDate: events.endDate, endTime: events.endTime,
     locationName: events.locationName, address: events.address, postalCode: events.postalCode, city: events.city,
@@ -97,6 +99,7 @@ function publicEvent(row: Listing, dates: Occurrence[] = [], archived = false): 
   const lesson = item ?? details(row, row.speakers, row.organisers);
   return {
     ...base, ...lesson,
+    showOrganiser: row.showOrganiser,
     display: item?.display ?? dutchSchedule(lesson, row.sortAt.getTime(), row.expiresAt.getTime()),
     sortAt: item?.sortAt ?? row.sortAt.getTime(),
     expiresAt: item ? new Date(item.expiresAt) : row.expiresAt,

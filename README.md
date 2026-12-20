@@ -252,6 +252,11 @@ On the organisation, `PATCH` replaces the supplied list, `[]` clears it and
 omitting it keeps the links. Each event saves the links with the organiser's
 name and description. Resubmit `organiserIds` on the event to refresh these.
 
+Set `showOrganiser: true` on an event or series to show the first linked
+organiser alongside the location on the homepage agenda. It defaults to
+`false`; an event lookup returns the current value. An omitted correction
+keeps it, and `{"revision":1,"changes":{"showOrganiser":false}}` turns it off.
+
 Here we create test records
 with unique aliases before looking them up.
 

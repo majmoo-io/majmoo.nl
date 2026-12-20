@@ -19,6 +19,7 @@ export const eventFields = z.strictObject({
   spokenLanguages,
   description: z.string().optional(),
   organiserIds,
+  showOrganiser: z.boolean().optional(),
   locationName: locationField.optional(),
   address: locationField.optional(),
   postalCode: locationField.optional(),
