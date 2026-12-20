@@ -7,6 +7,20 @@ test('Dutch site identity', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
 });
 
+test('public pages declare a favicon and serve both icon formats', async ({ page, request }) => {
+  for (const path of ['/', '/afgelopen']) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/favicon.svg');
+    await expect(page.locator('link[rel="icon"][href="/favicon.ico"]')).toHaveCount(1);
+  }
+  const svg = await request.get('/favicon.svg');
+  expect(svg.ok()).toBe(true);
+  expect(svg.headers()['content-type']).toMatch(/^image\/svg\+xml/);
+  const ico = await request.get('/favicon.ico');
+  expect(ico.ok()).toBe(true);
+  expect((await ico.body()).subarray(0, 4)).toEqual(Buffer.from([0, 0, 1, 0]));
+});
+
 test('the illustration stays still on reload and when switching periods', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const illustration = page.locator('.landscape img');
