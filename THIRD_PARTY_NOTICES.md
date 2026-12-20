@@ -10,6 +10,14 @@ Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manro
 Distributed under the [SIL Open Font License 1.1](public/brand/OFL.txt), also
 included in the [design archive](docs/design/resonance-split/OFL.txt).
 
+## Link preview fonts
+
+The server uses the Latin and extended Latin subsets of Manrope from
+`@fontsource/manrope` and the Arabic subset of [Noto Sans Arabic](https://fontsource.org/fonts/noto-sans-arabic)
+from `@fontsource/noto-sans-arabic`. Copyright 2022 The Noto Project Authors
+(https://github.com/notofonts/arabic). Both packages include their SIL Open
+Font License 1.1 in `LICENSE`.
+
 ## shadcn/ui
 
 The [button](src/components/ui/button.tsx), [input](src/components/ui/input.tsx)

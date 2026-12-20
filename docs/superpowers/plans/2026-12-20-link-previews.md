@@ -31,10 +31,10 @@
 
 **Interfaces:** `eventPreview(event: PublicEvent): Preview`, `agendaPreview(past: boolean): Preview`, `renderPreview(preview: Preview): Promise<Buffer>`. Preview holds title, description, alt, cover lines and versioned image path.
 
-- [ ] Add failing tests for `expect(preview.description).toContain('18:20')`, date-only and paused series, changed version, distinct lists and measured long/Arabic text. Run `npm test -- tests/preview.test.ts`.
-- [ ] Derive facts from `display`, `formatDay`, `onlineOnly` and `message`. Use the canonical path and a short digest of the displayed content and layout version.
-- [ ] Draw the landscape cover with local fonts, bounded line breaking and reserved date space. Verify `expect([image.width, image.height]).toEqual([1200, 630])`, JPEG decoding and inspect actual small renders.
-- [ ] Run `npm test` and commit the tested renderer.
+- [x] Add failing tests for `expect(preview.description).toContain('18:20')`, date-only and paused series, changed version, distinct lists and measured long/Arabic text. Run `npm test -- tests/preview.test.ts`.
+- [x] Derive facts from `display`, `formatDay`, `onlineOnly` and `message`. Use the canonical path and a short digest of the displayed content and layout version.
+- [x] Draw the landscape cover with local fonts, bounded line breaking and reserved date space. Verify `expect([image.width, image.height]).toEqual([1200, 630])`, JPEG decoding and inspect actual small renders.
+- [x] Run `npm test` and commit the tested renderer.
 
 ### Task 2: Public metadata and image responses
 
