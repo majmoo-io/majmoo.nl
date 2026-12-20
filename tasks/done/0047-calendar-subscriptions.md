@@ -4,7 +4,7 @@ Created by: GPT-6.3 Astra Fast
 Date: 2026-12-20
 Context: [Product](../../PRODUCT.md), [Calendar export](../../src/catalog/calendar.ts), [Agenda listings](../../src/server/public-events.ts)
 
-Explore how visitors could subscribe to a Majmoo.nl calendar.
+Let visitors subscribe to the full upcoming Majmoo.nl agenda from their own calendar app.
 
 ## Remaining
 
@@ -32,7 +32,7 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - [x] Verify empty feed conformance, safe text, line folding memory and stable timestamps.
 - [x] Check focus restoration when closing in WebKit.
 - [x] Review the branch and verify any fixes.
-- [ ] Merge into main locally and verify.
+- [x] Merge into main locally and verify.
 
 ## Scratchpad
 
@@ -60,3 +60,4 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - GPT-6.3 Astra Fast: CSS alone did not preserve WebKit selection. Selecting on the next frame did. Scrolling the panel to the manual-copy instruction passed the enlarged-text regression in Chromium and WebKit. The additional WebKit run passed five tests but failed the blocked-clipboard test when the close button did not return focus to Abonneren.
 - GPT-6.3 Astra Fast: A minimal popover confirmed WebKit leaves focus on the document body when clicking either button. Chromium focuses the buttons. In isolation, restoring focus before closing when focus was in the panel or on the body resolved both click and Escape while leaving outside inputs usable. Added the Escape and search regression check.
 - GPT-6.3 Astra Fast: The new Escape test reproduced the failure. Restoring focus before close passed all seven targeted WebKit cases, including outside dismissal. Playwright WebKit does not support granting clipboard-write, so the clipboard readback ran in Chromium. All 133 unit, 99 development (one standalone-only skip) and 100 standalone tests passed. Astro check, build, ical.js and both browser inspections passed. The review findings are resolved.
+- GPT-6.3 Astra Fast: On 2026-12-21, fast-forwarded local main from `bca3719` to `6125c2b` and verified identical trees. Repeated the build, Astro check (no diagnostics), 133 unit tests, 100 standalone tests and 99 development tests (one standalone-only skip) on main. The 900-entry check used 12.7 MB additional heap. The user chose local integration only. Production requires migration `0013_event_revision_time` before the new application version. No push, deployment or live calendar account changes.
