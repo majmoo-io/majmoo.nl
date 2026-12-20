@@ -70,7 +70,10 @@ const apps = ['Google Agenda', 'Outlook', 'Andere agenda'];
       status.textContent = '';
     }
     field.addEventListener('focus', () => field.select());
-    field.addEventListener('click', () => field.select());
+    // WebKit can collapse the selection after dispatching a touch click
+    field.addEventListener('click', () => requestAnimationFrame(() => {
+      if (document.activeElement === field) field.select();
+    }));
     copy.hidden = false;
     copy.addEventListener('click', async () => {
       reset();
@@ -83,12 +86,17 @@ const apps = ['Google Agenda', 'Outlook', 'Andere agenda'];
         field.focus({ preventScroll: true });
         field.select();
         status.textContent = 'Kopieer de geselecteerde link zelf.';
+        panel.scrollTop = panel.scrollHeight;
       }
     });
     for (const app of panel.querySelectorAll('details')) {
       app.addEventListener('toggle', reset);
     }
-    panel.addEventListener('beforetoggle', () => {
+    panel.addEventListener('beforetoggle', event => {
+      // WebKit does not focus clicked buttons, so it can lose the popover's return target.
+      if (event.newState === 'closed' && (panel.contains(document.activeElement) || document.activeElement === document.body)) {
+        document.querySelector<HTMLButtonElement>('#filters [popovertarget="subscription"]')?.focus({ preventScroll: true });
+      }
       const current = panel.querySelector('details[open]');
       current?.removeAttribute('open');
     });

@@ -112,6 +112,7 @@ test('subscribe from an empty search, copy the unfiltered feed and return by key
 
 test('enlarged instructions and copy control stay reachable on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 });
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
   await page.goto('/?q=zoekterm');
   await page.addStyleTag({ content: 'body * {font-size: max(24px, 1em) !important}' });
   await page.getByRole('button', { name: 'Abonneren' }).click();
@@ -120,6 +121,8 @@ test('enlarged instructions and copy control stay reachable on narrow screens', 
   const copy = panel.getByRole('button', { name: 'Kopieer agendalink' });
   await copy.scrollIntoViewIfNeeded();
   await expect(copy).toBeInViewport({ ratio: 1 });
+  await copy.click();
+  await expect(panel.getByRole('status')).toBeInViewport({ ratio: 1 });
   expect(await panel.evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
@@ -145,6 +148,40 @@ test('a blocked clipboard leaves the address selected for manual copy', async ({
   await expect(trigger).toBeFocused();
   await trigger.click();
   await expect(page.getByText('Andere agenda', { exact: true })).toBeVisible();
+});
+
+test('Escape restores the opener while an outside click can focus search', async ({ page }) => {
+  await page.goto('/?q=zoekterm');
+  const trigger = page.getByRole('button', { name: 'Abonneren' });
+  const panel = page.locator('#subscription');
+  const search = page.getByRole('searchbox');
+  await trigger.click();
+  await panel.getByText('Andere agenda', { exact: true }).click();
+  await panel.getByRole('textbox').click();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await search.click({ position: { x: 8, y: 20 } });
+  await expect(panel).toBeHidden();
+  await expect(search).toBeFocused();
+});
+
+test.describe('touch calendar setup', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 568 } });
+  test('tapping the field keeps the whole address selected without clipboard access', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Abonneren' }).tap();
+    await page.getByText('Andere agenda', { exact: true }).tap();
+    const field = page.getByRole('textbox', { name: 'Agendalink' });
+    const selected = () => field.evaluate((e: HTMLInputElement) => e.value.slice(e.selectionStart!, e.selectionEnd!));
+    await field.tap();
+    await expect.poll(selected).toBe(address);
+    await page.getByRole('button', { name: 'Kopieer agendalink' }).tap();
+    await expect(page.getByRole('status')).toHaveText('Kopieer de geselecteerde link zelf.');
+    await expect.poll(selected).toBe(address);
+  });
 });
 
 test.describe('scriptless calendar setup', () => {

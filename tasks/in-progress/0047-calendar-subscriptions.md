@@ -27,7 +27,12 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - [x] Test and implement the full calendar feed.
 - [x] Test and implement the compact subscription menu.
 - [x] Check the standalone build, responsive UI, clipboard and calendar parsing.
-- [ ] Review the branch and verify any fixes.
+- [x] Check touch selection in WebKit and Chromium with the clipboard unavailable.
+- [x] Verify manual copy guidance remains visible with enlarged text.
+- [x] Verify empty feed conformance, safe text, line folding memory and stable timestamps.
+- [x] Check focus restoration when closing in WebKit.
+- [x] Review the branch and verify any fixes.
+- [ ] Merge into main locally and verify.
 
 ## Scratchpad
 
@@ -48,3 +53,10 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - GPT-6.3 Astra Fast: Shortened a 111-byte temporary database socket path to fit macOS's 103-byte limit. The independent ical.js check parsed the empty feed, 13 weekly lessons and 12 after a move and cancellation, preserving the moved UID and advancing its sequence. Chromium showed the panel at (0, 0) despite passing the visibility test. Reproduced in Playwright and confirmed that explicitly enabling the implicit anchor positions it below the trigger.
 - GPT-6.3 Astra Fast: The corrected popover fit seven widths from 320 to 1920px. Enlarging text to at least 24px at 320px made the existing period links overflow by 23px even with the subscription removed. Reproduced in a regression test and allowed those links to wrap when needed.
 - GPT-6.3 Astra Fast: The independent inspection now passes with zero browser errors and no horizontal overflow at enlarged sizes. All 131 unit tests passed, Astro check reported no diagnostics and the build succeeded. Playwright passed 97 development tests (the standalone-only outage test skipped) and 98 standalone tests. Verified the subscription URL, keyboard, clipboard, manual fallback and no-script setup in Chromium. Apple Calendar, Google Calendar and Outlook subscriptions were not tested in live accounts because the endpoint is local to this branch.
+- GPT-6.3 Astra Fast: Touch emulation in Chromium kept the full URL selected and the original scroll and filter state for Google Agenda, Outlook and Andere agenda. WebKit 27.2 showed the same panels but collapsed the selection after a tap. Tracing focus, click and selectionchange showed the selection changing from 0:28 to 0:0 after click.
+- GPT-6.3 Astra Fast: User requested a local merge after verification. Review of `bca3719..fcff727` raised five issues. RFC 5545 requires a component even when empty, excludes control characters from text and defines DTSTAMP without METHOD as revision time. The 900-entry fixture used 99.6 MB extra heap for a 3 MB feed. Test enlarged manual-copy feedback too.
+- GPT-6.3 Astra Fast: Schema impact: text search found no SQL routines depending on public.events.revision. Drizzle inserts in publish and updates under the row lock in reviseEvent, including corrections, withdrawals and flyer changes. The public listing query will project the timestamp to the feed. Private receipts use explicit columns. Existing rows need an initial timestamp; default to the migration time. Verify migration on test data, rescheduling and refreshes.
+- GPT-6.3 Astra Fast: The empty feed now includes a UTC time zone. Removed invalid controls and switched folding to UTF-8 slices. The 900-entry check used 12.5 MB additional heap. Migration 0013 preserved published and withdrawn test rows and revision numbers on PostgreSQL 18. HTTP tests verified a stored timestamp, correction and unchanged refresh. All 133 unit, 98 development and 99 standalone tests passed, with the standalone outage case skipped in development. Build and Astro check passed.
+- GPT-6.3 Astra Fast: CSS alone did not preserve WebKit selection. Selecting on the next frame did. Scrolling the panel to the manual-copy instruction passed the enlarged-text regression in Chromium and WebKit. The additional WebKit run passed five tests but failed the blocked-clipboard test when the close button did not return focus to Abonneren.
+- GPT-6.3 Astra Fast: A minimal popover confirmed WebKit leaves focus on the document body when clicking either button. Chromium focuses the buttons. In isolation, restoring focus before closing when focus was in the panel or on the body resolved both click and Escape while leaving outside inputs usable. Added the Escape and search regression check.
+- GPT-6.3 Astra Fast: The new Escape test reproduced the failure. Restoring focus before close passed all seven targeted WebKit cases, including outside dismissal. Playwright WebKit does not support granting clipboard-write, so the clipboard readback ran in Chromium. All 133 unit, 99 development (one standalone-only skip) and 100 standalone tests passed. Astro check, build, ical.js and both browser inspections passed. The review findings are resolved.
