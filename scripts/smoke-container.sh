@@ -52,5 +52,8 @@ check() {
 check 200 /dev/null /brand/moonrise.svg --retry 10 --retry-delay 1 --retry-connrefused
 check 200 "$RUNNER_TEMP/agenda.html" /
 grep -Fq 'Agenda · Majmoo.nl' "$RUNNER_TEMP/agenda.html"
+cover=$(grep -oE '/og/agenda\.jpg\?v=[a-f0-9]+' "$RUNNER_TEMP/agenda.html" | head -n 1)
+check 200 "$RUNNER_TEMP/agenda.jpg" "$cover"
+node -e 'require("node:assert/strict").equal(require("node:fs").readFileSync(process.argv[1]).readUInt16BE(), 0xffd8)' "$RUNNER_TEMP/agenda.jpg"
 check 401 /dev/null /api/private/events
 check 200 /dev/null '/api/private/events?title=container-smoke' -H "Authorization: Bearer $PUBLISH_TOKEN"

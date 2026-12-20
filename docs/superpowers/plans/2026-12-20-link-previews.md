@@ -42,7 +42,7 @@
 
 **Interfaces:** Consume the Task 1 functions; serve `GET /og/<canonical path>.jpg?v=<version>` with distinct `agenda` and `afgelopen` list paths.
 
-- [ ] Exercise the three page types with scripts disabled, a second organiser, a dated lesson, a correction and a withdrawal. Assert `expect(image.status()).toBe(200)`, `expect(updated).not.toBe(original)` and `expect(withdrawn.status()).toBe(404)`. Confirm the existing head lacks the tags.
-- [ ] Emit the canonical and absolute preview fields in `Site`. Resolve the matching public model and version in the image endpoint before any bounded cache lookup. Return `image/jpeg` or a non-cacheable 404.
-- [ ] Add a production container request for the agenda image. Run `npm run check`, `npm test`, `npm run build`, and `E2E_BUILT=1 npm run e2e`. Check the image dimensions, alt text and information hierarchy at phone width.
+- [x] Exercise the three page types with scripts disabled, a second organiser, a dated lesson, a correction and a withdrawal. Assert `expect(image.status()).toBe(200)`, `expect(updated).not.toBe(original)` and `expect(withdrawn.status()).toBe(404)`. Confirm the existing head lacks the tags.
+- [x] Emit the canonical and absolute preview fields in `Site`. Resolve the matching public model and version in the image endpoint before any bounded cache lookup. Return `image/jpeg` or a non-cacheable 404.
+- [x] Add a production container request for the agenda image. Run `npm run check`, `npm test`, `npm run build`, and `E2E_BUILT=1 npm run e2e`. Check the image dimensions, alt text and information hierarchy at phone width.
 - [ ] Commit, check both CI container smoke tests, promote the tested image through signed Flux, verify public URLs without JavaScript and close the task with evidence.

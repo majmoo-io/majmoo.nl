@@ -5,6 +5,7 @@ import EventRow from '@/components/EventRow.astro';
 import Wordmark from '@/components/Wordmark.astro';
 import Site from '@/layouts/Site.astro';
 import { agendaPath } from '@/lib/agenda-path';
+import { agendaPreview } from '@/server/preview';
 import type { agenda } from '@/server/public-events';
 
 interface Props {
@@ -20,7 +21,7 @@ const year = now.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: dutchZ
 const filtered = params.get('q') || params.get('stad') || language;
 ---
 
-<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)}>
+<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)} preview={agendaPreview(past)}>
   <main class="split">
     <div class="night-cover">
       <header class="masthead"><Wordmark /></header>
