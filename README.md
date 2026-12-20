@@ -17,6 +17,17 @@ The `slug` field remains the UUID for
 flyer links and old `/agenda/<uuid>` bookmarks. Published bookmarks and
 `/?periode=afgelopen` redirect permanently. Both periods support `q` and `stad`.
 
+## Calendar subscription
+
+Choose **Abonneren** on the upcoming agenda or subscribe by URL to
+`https://majmoo.nl/agenda.ics`. The read-only calendar includes all upcoming
+one-off events and confirmed recurring lessons for the next 90 calendar days,
+including today in Amsterdam. Search, city and language filters only affect
+the website. **Zet in agenda** still saves a single date.
+
+The calendar app decides when to refresh. Check Majmoo.nl for last-minute
+changes. Importing a downloaded file creates a one-time copy.
+
 ## License
 
 Copyright © 2026 Majmoo.nl contributors. The application code is free software

@@ -20,11 +20,14 @@ export default function AgendaFilters({ past, params, cities, languages, languag
     <form id="filters" action={agendaPath(past)} method="get" aria-label="Agenda filteren">
       <header className="agenda-heading">
         <h1>Agenda</h1>
-        <Button type="button" size="icon" variant="outline" hidden
-          className="search-toggle" aria-label="Zoeken" aria-controls="querybar">
-          <Search className="size-5" strokeWidth={1.8} aria-hidden="true" />
-          <X className="size-5" strokeWidth={1.8} aria-hidden="true" />
-        </Button>
+        <div className="agenda-actions">
+          {!past && <button type="button" popoverTarget="subscription">Abonneren</button>}
+          <Button type="button" size="icon" variant="outline" hidden
+            className="search-toggle" aria-label="Zoeken" aria-controls="querybar">
+            <Search className="size-5" strokeWidth={1.8} aria-hidden="true" />
+            <X className="size-5" strokeWidth={1.8} aria-hidden="true" />
+          </Button>
+        </div>
       </header>
       <div className="agenda-tools">
         <nav aria-label="Periode">

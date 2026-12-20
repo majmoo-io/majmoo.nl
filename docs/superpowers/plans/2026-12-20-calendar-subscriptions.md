@@ -45,8 +45,8 @@
 
 **Interfaces:** `CalendarSubscription` takes `filtered: boolean` and derives the endpoint from `Astro.site`. The button targets `#subscription`. Use native disclosures as the no-script guide.
 
-- [ ] Exercise the filtered empty state, 320px and desktop menu, back, Escape, Apple `webcal:` link, keyboard copy (`expect(await navigator.clipboard.readText()).toBe('https://majmoo.nl/agenda.ics')` in the browser), denial, scriptless fallback and absence in the archive.
-- [ ] Run `npm run e2e -- tests/subscription.spec.ts` and confirm the missing trigger.
-- [ ] Render the approved Dutch app list, setup steps, manual field and feedback. Preserve the search and scroll position and document the public link and refresh limits.
-- [ ] Run `npm test`, `npm run check`, `npm run build`, `npm run e2e` and `E2E_BUILT=1 npm run e2e`. Inspect mobile and desktop, parse an HTTP response independently and record any calendar clients unavailable for live testing.
-- [ ] Commit the controls and verification: `feat(agenda): add a compact calendar subscription menu`.
+- [x] Exercise the filtered empty state, 320px and desktop menu, back, Escape, Apple `webcal:` link, keyboard copy (`expect(await navigator.clipboard.readText()).toBe('https://majmoo.nl/agenda.ics')` in the browser), denial, scriptless fallback and absence in the archive.
+- [x] Run `npm run e2e -- tests/subscription.spec.ts` and confirm the missing trigger.
+- [x] Render the approved Dutch app list, setup steps, manual field and feedback. Preserve the search and scroll position and document the public link and refresh limits.
+- [x] Run `npm test`, `npm run check`, `npm run build`, `npm run e2e` and `E2E_BUILT=1 npm run e2e`. Inspect mobile and desktop, parse an HTTP response independently and record any calendar clients unavailable for live testing.
+- [x] Commit the controls and verification: `feat(agenda): add a compact calendar subscription menu`.

@@ -318,6 +318,8 @@ test('browse by period, search and city', async ({ request, page }) => {
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Majmoo.nl' })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Abonneren' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Zoeken' })).toBeFocused();
   await page.keyboard.press('Enter');
   const query = page.getByRole('searchbox');

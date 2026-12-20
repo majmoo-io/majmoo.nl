@@ -1,6 +1,7 @@
 ---
 import { dutchZone, formatDay } from '@/catalog/schedule';
 import AgendaFilters from '@/components/AgendaFilters';
+import CalendarSubscription from '@/components/CalendarSubscription.astro';
 import EventRow from '@/components/EventRow.astro';
 import Wordmark from '@/components/Wordmark.astro';
 import Site from '@/layouts/Site.astro';
@@ -32,6 +33,7 @@ const filtered = params.get('q') || params.get('stad') || language;
     </div>
     <div class="program">
       <AgendaFilters {past} {params} {cities} {languages} {language} />
+      {!past && <CalendarSubscription filtered={Boolean(filtered)} />}
       <script is:inline>
         // The entire GET form stays visible when scripts are unavailable.
         const form = document.getElementById('filters');

@@ -192,6 +192,33 @@ button, select {
   justify-content: space-between;
 }
 
+.agenda-heading { flex-wrap: wrap; gap: 8px 10px }
+.agenda-actions { display: flex; gap: 10px; margin-left: auto }
+.agenda-actions [popovertarget] {
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid #444a42;
+  border-radius: var(--radius);
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 590;
+}
+
+.agenda-actions [popovertarget]:is(:hover, :focus-visible),
+#filters:has(+ :popover-open) .agenda-actions [popovertarget] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+}
+
+@supports not selector(:popover-open) {
+  .agenda-actions [popovertarget] { display: none }
+}
+
+@media (width < 360px) {
+  .agenda-actions { gap: 8px }
+  .agenda-actions [popovertarget] { padding-inline: 8px; font-size: 13px }
+}
+
 .agenda-heading h1 {
   font-size: clamp(52px, 5.35vw, 72px);
   font-weight: 560;
@@ -226,6 +253,7 @@ button, select {
 }
 
 .agenda-tools nav {
+  flex-wrap: wrap;
   gap: 4px;
 }
 

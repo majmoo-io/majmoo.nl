@@ -1,0 +1,214 @@
+---
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Copy, X } from 'lucide-react';
+
+interface Props { filtered: boolean }
+const { filtered } = Astro.props;
+const address = new URL('/agenda.ics', Astro.site);
+const apps = ['Google Agenda', 'Outlook', 'Andere agenda'];
+---
+
+<section popover="auto" id="subscription" aria-label="Agenda volgen">
+  <button type="button" class="close" popovertarget="subscription" popovertargetaction="hide" aria-label="Sluiten">
+    <X size={20} aria-hidden="true" />
+  </button>
+  <div class="intro">
+    <h2>Agenda volgen</h2>
+    <p>Bekijk alle lessen en lezingen van Majmoo.nl in je eigen agenda.</p>
+    {filtered && <p class="scope">Je filters gelden alleen op deze website.</p>}
+  </div>
+  <a href={`webcal://${address.host}${address.pathname}`}>
+    Apple Agenda <ArrowUpRight size={18} aria-hidden="true" />
+  </a>
+  {apps.map(app => (
+    <details name="agenda-app">
+      <summary>
+        <ArrowLeft className="back-icon" size={20} aria-label="Terug naar apps" />
+        {app}
+        <ChevronRight className="next-icon" size={18} aria-hidden="true" />
+      </summary>
+      {app === 'Google Agenda' ? <>
+        <p><strong>Instellen kan alleen op een computer.</strong> Daarna zie je de agenda ook op je telefoon met hetzelfde Google-account.</p>
+        <ol>
+          <li>Kopieer de agendalink hieronder.</li>
+          <li>Open Google Agenda. Klik naast <strong>Andere agenda’s</strong> op <strong>+</strong> en kies <strong>Via URL</strong>.</li>
+          <li>Plak de link en kies <strong>Agenda toevoegen</strong>.</li>
+        </ol>
+      </> : app === 'Outlook' ? <>
+        <p>Open Outlook in je browser.</p>
+        <ol>
+          <li>Kopieer de agendalink hieronder.</li>
+          <li>Kies in Outlook <strong>Agenda toevoegen</strong> en dan <strong>Abonneren via web</strong>.</li>
+          <li>Plak de link en bevestig.</li>
+        </ol>
+      </> : (
+        <p>Kies in je agenda-app voor een abonnement via een link. Plak de agendalink en bevestig.
+          Als je een bestand importeert, krijg je een eenmalige kopie.</p>
+      )}
+    </details>
+  ))}
+  <div class="link-field">
+    <input type="text" dir="ltr" readonly aria-label="Agendalink" value={address.href} />
+    <button type="button" hidden aria-label="Kopieer agendalink" title="Kopieer agendalink">
+      <Copy size={19} aria-hidden="true" />
+      <Check size={21} aria-hidden="true" />
+    </button>
+  </div>
+  <div role="status" aria-atomic="true"></div>
+  <p class="refresh">Je agenda werkt zichzelf bij. Kijk voor de laatste wijzigingen op Majmoo.nl.</p>
+</section>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('#subscription');
+  if (panel) {
+    const field = panel.querySelector('input')!;
+    const copy = panel.querySelector<HTMLButtonElement>('.link-field button')!;
+    const status = panel.querySelector<HTMLElement>('[role=status]')!;
+    let timer: number;
+    function reset() {
+      window.clearTimeout(timer);
+      copy.removeAttribute('data-copied');
+      status.textContent = '';
+    }
+    field.addEventListener('focus', () => field.select());
+    field.addEventListener('click', () => field.select());
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      reset();
+      try {
+        await navigator.clipboard.writeText(field.value);
+        copy.setAttribute('data-copied', '');
+        status.textContent = 'Link gekopieerd';
+        timer = window.setTimeout(reset, 2200);
+      } catch {
+        field.focus({ preventScroll: true });
+        field.select();
+        status.textContent = 'Kopieer de geselecteerde link zelf.';
+      }
+    });
+    for (const app of panel.querySelectorAll('details')) {
+      app.addEventListener('toggle', reset);
+    }
+    panel.addEventListener('beforetoggle', () => {
+      const current = panel.querySelector('details[open]');
+      current?.removeAttribute('open');
+    });
+  }
+</script>
+
+<style>
+  #subscription {
+    --width: min(346px, 100vw - 38px);
+    --inset: 18px;
+    color: var(--popover-foreground);
+    background: var(--popover);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  #subscription:popover-open {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: var(--width);
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px var(--inset) 16px;
+    border: 1px solid #444a42;
+    border-radius: var(--radius);
+    box-shadow: 0 16px 36px #060706b8, 0 6px 12px #06070680;
+  }
+  @supports (top: anchor(bottom)) and (position-try-fallbacks: flip-block) {
+    #subscription:popover-open {
+      inset: auto;
+      margin: 0;
+      position-anchor: auto;
+      left: clamp(19px, anchor(right) - var(--width), 100vw - var(--width) - 19px);
+      top: calc(anchor(bottom) + 7px);
+      position-try-fallbacks: flip-block, --center-subscription;
+    }
+    @position-try --center-subscription {
+      inset-block: 0;
+      margin-block: auto;
+    }
+  }
+  .close, .link-field button:not([hidden]) {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+  .close { position: absolute; right: calc(var(--inset) - 10px); top: 6px; color: var(--muted-foreground) }
+  .intro { padding-bottom: 12px }
+  h2, details[open] summary {
+    display: flex;
+    align-items: center;
+    margin-right: 36px;
+    min-height: 44px;
+    font-size: 18px;
+    font-weight: 630;
+    letter-spacing: -.02em;
+    color: var(--foreground);
+  }
+  p, ol { color: #d4d8d1 }
+  .scope { margin-top: 5px; color: var(--primary) }
+  .refresh { border-top: 1px solid var(--border); padding-top: 14px; color: var(--muted-foreground); font-size: 13px }
+  a, summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 46px;
+    font-weight: 590;
+    font-size: 15px;
+    cursor: pointer;
+    border-top: 1px solid var(--border);
+  }
+  summary::-webkit-details-marker { display: none }
+  :is(a, summary, button):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px }
+  :is(a, summary, button):hover, :is(a, summary) :global(svg) { color: var(--primary) }
+  details[open] summary { justify-content: start; gap: 16px; border: 0 }
+  details[open] p { padding-top: 12px; border-top: 1px solid var(--border) }
+  details[open] :global(.next-icon), details:not([open]) :global(.back-icon) { display: none }
+  #subscription:has(details[open]) > :is(.intro, a, details:not([open]), .refresh),
+  #subscription:not(:has(details[open])) .link-field { display: none }
+  ol { list-style: decimal; padding-left: 1.4em; margin-top: 12px }
+  li { padding-left: 4px }
+  li::marker { color: var(--primary) }
+  li + li { margin-top: 6px }
+  strong { font-weight: 620; color: var(--foreground) }
+  .link-field {
+    display: flex;
+    margin-top: 16px;
+    border: 1px solid #525b51;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--input) 30%, var(--background));
+  }
+  .link-field:focus-within { border-color: var(--primary) }
+  input {
+    min-width: 0;
+    flex: 1;
+    min-height: 44px;
+    padding-inline: 12px 10px;
+    outline: none;
+    font-size: 16px;
+    letter-spacing: -.015em;
+    user-select: all;
+  }
+  .link-field button { position: relative; color: var(--primary); border-radius: 0 9px 9px 0 }
+  .link-field button::before { content: ''; position: absolute; left: 0; height: 22px; border-left: 1px solid #444a42 }
+  .link-field button:is(:hover, [data-copied]) { background: color-mix(in srgb, var(--primary) 8%, transparent) }
+  .link-field button:not([data-copied]) :global(svg:last-child),
+  .link-field button[data-copied] :global(svg:first-child) { display: none }
+  [role=status]:not(:empty) { margin-top: 8px; font-size: 13px }
+  .link-field:has([data-copied]) + [role=status] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  @media (width < 360px) {
+    #subscription { --inset: 14px }
+    input { font-size: 14px; padding-inline: 8px; letter-spacing: -.02em }
+  }
+  @supports not selector(:popover-open) {
+    .close { display: none }
+    #subscription { margin-bottom: 24px }
+  }
+</style>

@@ -25,8 +25,9 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - [x] Get approval of the subscription controls and feed behaviour.
 - [x] Plan implementation and verification after design approval.
 - [x] Test and implement the full calendar feed.
-- [ ] Test and implement the compact subscription menu.
-- [ ] Check the standalone build, responsive UI, clipboard and calendar parsing.
+- [x] Test and implement the compact subscription menu.
+- [x] Check the standalone build, responsive UI, clipboard and calendar parsing.
+- [ ] Review the branch and verify any fixes.
 
 ## Scratchpad
 
@@ -43,3 +44,7 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - GPT-6.3 Astra Fast: `calendar-link-field.html` opens directly to Google Agenda in the local companion. Chromium at 320, 375, 390 and 1232px showed the full URL and a 44px square button. Verified selection, keyboard activation, checkmark and live status, simulated denial with manual selection, back and Escape. Touch emulation at 320px selected the entire link for all four providers. Clipboard writes and calendar launches remain simulated. No product files changed.
 - GPT-6.3 Astra Fast: User approved the revised mockup and requested implementation. Wrote the [plan](../../docs/superpowers/plans/2026-12-20-calendar-subscriptions.md). All 122 baseline unit tests passed. Docker Desktop is unavailable and both local test ports were closed. The previous preview task used temporary PostgreSQL 18 and S3rver outside the repo.
 - GPT-6.3 Astra Fast: Nine unit tests failed for missing calendar functions and Chromium received 404 for `/agenda.ics`. Added bounded recurring dates, a published listing projection, shared UID and iCalendar formatting, and the subscription route. All 131 unit tests passed. Astro check, build and three standalone HTTP tests passed with temporary PostgreSQL, including a moved and cancelled lesson, withdrawal and a simulated database outage.
+- GPT-6.3 Astra Fast: Four browser tests failed for the missing subscription button. Added Abonneren beside search, a native popover, setup instructions, a selectable field, copy feedback and a no-script fallback. All 97 standalone Playwright tests passed, including clipboard readback and denial. A separate local ical.js and screenshot check stopped before reporting any results. Investigating the temporary PostgreSQL startup.
+- GPT-6.3 Astra Fast: Shortened a 111-byte temporary database socket path to fit macOS's 103-byte limit. The independent ical.js check parsed the empty feed, 13 weekly lessons and 12 after a move and cancellation, preserving the moved UID and advancing its sequence. Chromium showed the panel at (0, 0) despite passing the visibility test. Reproduced in Playwright and confirmed that explicitly enabling the implicit anchor positions it below the trigger.
+- GPT-6.3 Astra Fast: The corrected popover fit seven widths from 320 to 1920px. Enlarging text to at least 24px at 320px made the existing period links overflow by 23px even with the subscription removed. Reproduced in a regression test and allowed those links to wrap when needed.
+- GPT-6.3 Astra Fast: The independent inspection now passes with zero browser errors and no horizontal overflow at enlarged sizes. All 131 unit tests passed, Astro check reported no diagnostics and the build succeeded. Playwright passed 97 development tests (the standalone-only outage test skipped) and 98 standalone tests. Verified the subscription URL, keyboard, clipboard, manual fallback and no-script setup in Chromium. Apple Calendar, Google Calendar and Outlook subscriptions were not tested in live accounts because the endpoint is local to this branch.

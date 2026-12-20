@@ -53,3 +53,101 @@ test('a moved occurrence keeps its UID across refreshes and a cancellation disap
   const single = await request.get(`${item.url}/${moved}.ics?les=${date}`);
   expect(await single.text()).toContain(uid);
 });
+
+const address = 'https://majmoo.nl/agenda.ics';
+
+test('subscribe from an empty search, copy the unfiltered feed and return by keyboard', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  await page.goto('/?taal=en&stad=onbekend&q=zoekterm');
+  await expect(page.getByText('Geen activiteiten gevonden.')).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'Abonneren' });
+  await expect(trigger).toBeVisible();
+  const panel = page.locator('#subscription');
+  const google = panel.getByText('Google Agenda', { exact: true });
+  const field = page.getByRole('textbox', { name: 'Agendalink' });
+  const copy = page.getByRole('button', { name: 'Kopieer agendalink' });
+  for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await trigger.press('Enter');
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    const box = (await panel.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(18);
+    expect(box.x + box.width).toBeLessThanOrEqual(width - 18);
+    expect(box.y).toBeGreaterThanOrEqual(12);
+    await expect(panel.getByText('Je filters gelden alleen op deze website.')).toBeVisible();
+    await expect(panel.getByRole('link', { name: 'Apple Agenda' })).toHaveAttribute('href', 'webcal://majmoo.nl/agenda.ics');
+    await google.press('Enter');
+    await expect(panel.getByText(/alleen op een computer/)).toBeVisible();
+    await expect(panel.getByText('Outlook', { exact: true })).toBeHidden();
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    await expect(field).toHaveValue(address);
+    await expect(field).not.toBeEditable();
+    expect(await field.evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
+    await field.click();
+    expect(await field.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd])).toEqual([0, address.length]);
+    await page.keyboard.press('Tab');
+    await expect(copy).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(panel.getByRole('status')).toHaveText('Link gekopieerd');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+    await google.press('Enter');
+    await expect(google).toBeFocused();
+    await expect(field).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await expect(page.getByRole('searchbox')).toHaveValue('zoekterm');
+    await expect(page).toHaveURL('/?taal=en&stad=onbekend&q=zoekterm');
+  }
+  await page.getByRole('link', { name: 'Afgelopen' }).click();
+  await expect(trigger).toHaveCount(0);
+});
+
+test('enlarged instructions and copy control stay reachable on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto('/?q=zoekterm');
+  await page.addStyleTag({ content: 'body * {font-size: max(24px, 1em) !important}' });
+  await page.getByRole('button', { name: 'Abonneren' }).click();
+  const panel = page.locator('#subscription');
+  await panel.getByText('Google Agenda', { exact: true }).click();
+  const copy = panel.getByRole('button', { name: 'Kopieer agendalink' });
+  await copy.scrollIntoViewIfNeeded();
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  expect(await panel.evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+test('a blocked clipboard leaves the address selected for manual copy', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => { throw new DOMException('Denied', 'NotAllowedError'); } },
+    });
+  });
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Abonneren' });
+  await trigger.click();
+  await expect(page.getByText('Je filters gelden alleen op deze website.')).toHaveCount(0);
+  await page.getByText('Outlook', { exact: true }).click();
+  await expect(page.getByText('Abonneren via web')).toBeVisible();
+  await page.getByRole('button', { name: 'Kopieer agendalink' }).click();
+  const field = page.getByRole('textbox', { name: 'Agendalink' });
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((e: HTMLInputElement) => e.value.slice(e.selectionStart!, e.selectionEnd!))).toBe(address);
+  await expect(page.getByRole('status')).toHaveText('Kopieer de geselecteerde link zelf.');
+  await page.getByRole('button', { name: 'Sluiten', exact: true }).click();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(page.getByText('Andere agenda', { exact: true })).toBeVisible();
+});
+
+test.describe('scriptless calendar setup', () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 320, height: 640 } });
+  test('the subscription instructions and address are available without clipboard code', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Abonneren' }).click();
+    await page.getByText('Andere agenda', { exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Agendalink' })).toHaveValue(address);
+    await expect(page.getByRole('button', { name: 'Kopieer agendalink' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Sluiten', exact: true }).click();
+    await expect(page.getByRole('searchbox')).toBeVisible();
+  });
+});
