@@ -17,7 +17,7 @@
 - Use Manrope and the small mint rosette. Use dark background `#101210`, primary text `#EEF1EB`, supporting text `#A3A8A2`, dividers `#343934`, and mint `#BEF4C9` for times and the selected period.
 - Only `/` and `/agenda/<slug>` are public pages. Keep the agenda a single vertical list. Keep organiser-supplied flyers in their original form.
 - One scheduled occurrence per listing. Valid submissions publish immediately. No approval queue, restoration, dashboard, visitor accounts, directories, recurrence engine or automated discovery/parsing.
-- [Generated share images](../../../tasks/0002-event-link-previews.md) are a follow-up. Hosting and the production adapter remain open.
+- [Generated share images](../../../tasks/in-progress/0002-event-link-previews.md) are a follow-up. Hosting and the production adapter remain open.
 
 ## Review Focus
 

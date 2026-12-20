@@ -23,4 +23,4 @@ Use the **Social** example from this same study as the reference for future even
 ## Consequences
 
 - Refer to the [archived layouts and source artwork](../../docs/design/resonance-split/README.md) when building the public UI and creating new Majmoo.nl graphics.
-- Keep original organiser flyers separate from generated Majmoo.nl covers. The future image generator and metadata integration have their own [follow-up](../../tasks/0002-event-link-previews.md).
+- Keep original organiser flyers separate from generated Majmoo.nl covers. The future image generator and metadata integration have their own [follow-up](../../tasks/in-progress/0002-event-link-previews.md).

@@ -173,7 +173,7 @@ Clip the artwork to soft corners, switching to the smaller radius at 700px. Use 
 - **Deelname.** Align the three answers in a second column. Pair Ja with a mint check, Nee with a muted red cross and Onbekend with a sage grey question mark. Keep the text visible and the icons decorative.
 - **Livestreams.** Beside Online te volgen: Ja, show each supplied platform as a direct, underlined mint link with an outgoing arrow and a 44px target. Start the links one column gap after the widest attendance answer, including Nee or Onbekend. Wrap below the row on phones. Keep Ja alone without links. For later dates, show changed destinations even if only the URL differs, or Link nog niet bekend when an online date lacks the main lesson's links. Use the same neutral labels in the archive.
 
-**Reuse.** The [archive](docs/design/resonance-split/README.md) retains the original layouts, SVGs, licensed font and [editable covers](docs/design/resonance-split/covers.html). [Social (1080 × 1350)](docs/design/resonance-split/social.png) is the source reference. The [OG example (1200 × 630)](docs/design/resonance-split/og-example.png) is a study. [Per-event images and sharing metadata](tasks/0002-event-link-previews.md) are deferred.
+**Reuse.** The [archive](docs/design/resonance-split/README.md) retains the original layouts, SVGs, licensed font and [editable covers](docs/design/resonance-split/covers.html). [Social (1080 × 1350)](docs/design/resonance-split/social.png) is the source reference. The [OG example (1200 × 630)](docs/design/resonance-split/og-example.png) is a study. [Task 0002](tasks/in-progress/0002-event-link-previews.md) tracks per-event images and sharing metadata.
 
 ## Do's and Don'ts
 

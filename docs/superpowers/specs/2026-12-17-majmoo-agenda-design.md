@@ -64,7 +64,7 @@ On wide screens the Majmoo.nl wordmark and moonlit mosque illustration stay on t
 
 Use Manrope and the small mint rosette. Apply the same roles to shadcn/ui: dark background `#101210`, primary text `#EEF1EB`, supporting text `#A3A8A2`, dividers `#343934`, and mint `#BEF4C9` for times and the selected period.
 
-Use the [4:5 Social card](../../design/resonance-split/social.png) as the starting point for [future event link previews](../../../tasks/0002-event-link-previews.md). Keep organiser-supplied flyers in their original form.
+Use the [4:5 Social card](../../design/resonance-split/social.png) as the starting point for [future event link previews](../../../tasks/in-progress/0002-event-link-previews.md). Keep organiser-supplied flyers in their original form.
 
 ## Data and publishing
 
