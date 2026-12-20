@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { eventInput } from '../src/catalog/event';
 import {
-  createSeries, editSeries, occurrences, onDate, seriesInfo, setLessonLivestreams, type Details, type Rule,
+  createSeries, editSeries, occurrences, onDate, seriesInfo, setLessonLivestreams, subscriptionOccurrences,
+  type Details, type Rule,
 } from '../src/catalog/recurrence';
 
 const start = new Date('2027-01-01T10:00:00Z');
@@ -14,6 +15,61 @@ const youtube = [{ label: 'YouTube', url: 'https://youtube.com/@voorbeeld/live' 
 const mixlr = [{ label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }];
 const dates = (rule: Rule, details = lesson) =>
   occurrences(createSeries(rule, details, start), details, start, false).map(o => o.date);
+
+describe('calendar subscription window', () => {
+  const today = new Date('2026-12-31T23:10:00Z');
+  const daily: Details = { ...lesson, date: '2027-01-01' };
+
+  it('rolls by Dutch days through the spring clock change independently of the reader', () => {
+    const series = createSeries({ frequency: 'daily' }, daily, today);
+    const dates = subscriptionOccurrences(series, daily, today);
+    expect(dates).toHaveLength(90);
+    expect(dates[0].date).toBe('2027-01-01');
+    expect(dates.at(-1)?.date).toBe('2027-03-31');
+    expect(occurrences(series, daily, today, false)).toHaveLength(4);
+    expect(subscriptionOccurrences(series, daily, new Date('2027-01-01T23:00Z')).at(-1)?.date).toBe('2027-04-01');
+  });
+
+  it.each([
+    ['Asia/Tokyo', '01:00', '2027-04-01'],
+    ['America/New_York', '22:30', '2027-03-30'],
+    ['Asia/Tokyo', undefined, '2027-03-31'],
+  ] as const)('uses the displayed date for %s at %s', (timeZone, startTime, last) => {
+    const item = { ...daily, timeZone, startTime, endTime: undefined };
+    const series = createSeries({ frequency: 'daily' }, item, today);
+    expect(subscriptionOccurrences(series, item, today).at(-1)?.date).toBe(last);
+  });
+
+  it('uses the actual day for moves across the cutoff, retaining their original identities', () => {
+    const series = createSeries({ ...weekly, exceptions: [
+      { date: '2027-03-31', moveTo: '2027-04-01' },
+      { date: '2027-04-07', moveTo: '2027-03-30' },
+    ] }, lesson, today);
+    const dates = subscriptionOccurrences(series, lesson, today);
+    expect(dates.at(-1)).toMatchObject({ date: '2027-03-30', originalDate: '2027-04-07' });
+    expect(dates.some(item => item.originalDate === '2027-03-31')).toBe(false);
+    expect(subscriptionOccurrences(series, lesson, new Date('2027-01-02T00:00Z')).at(-1))
+      .toMatchObject({ date: '2027-04-01', originalDate: '2027-03-31' });
+  });
+
+  it('honours cancellations, breaks, inclusive end dates and exclusive confirmation deadlines', () => {
+    const rule = { ...weekly, confirmEveryMonths: 1, breaks: [{ from: '2027-01-13', to: '2027-01-17' }],
+      exceptions: [{ date: '2027-01-20', cancelled: true as const }] };
+    const scheduled = (r: Rule) => subscriptionOccurrences(createSeries(r, lesson, today), lesson, today).map(d => d.date);
+    expect(scheduled(rule)).toEqual(['2027-01-06', '2027-01-27', '2027-02-03']);
+    expect(scheduled({ ...rule, until: '2027-01-27' })).toEqual(['2027-01-06', '2027-01-27']);
+    expect(scheduled({ frequency: 'daily', confirmEveryMonths: 1 }).at(-1)).toBe('2027-02-05');
+  });
+
+  it('keeps ongoing overnight history after a stop until exact expiry', () => {
+    const item = { ...lesson, endDate: '2027-01-07', endTime: '02:00' };
+    const series = createSeries(weekly, item, start);
+    const during = new Date('2027-01-07T00:00Z');
+    const stopped = editSeries(series, item, item, { stop: true }, during);
+    expect(subscriptionOccurrences(stopped, item, during).map(d => d.date)).toEqual(['2027-01-06']);
+    expect(subscriptionOccurrences(stopped, item, new Date('2027-01-07T01:00Z'))).toEqual([]);
+  });
+});
 
 describe('recurring lessons', () => {
   it('livestreams require online, normalize HTTPS links and reject duplicates', () => {

@@ -17,7 +17,7 @@ test('database outages return complete errors without logging queries or search 
   const closed = once(server, 'close');
   try {
     await expect.poll(origin).toBeTruthy();
-    for (const path of ['/?q=syntheticsearch', '/afgelopen?stad=syntheticcity', '/agenda/syntheticlesson']) {
+    for (const path of ['/?q=syntheticsearch', '/afgelopen?stad=syntheticcity', '/agenda/syntheticlesson', '/agenda.ics']) {
       const response = await request.get(origin() + path);
       expect(response.status()).toBe(503);
       expect(response.headers()['cache-control']).toBe('no-store');

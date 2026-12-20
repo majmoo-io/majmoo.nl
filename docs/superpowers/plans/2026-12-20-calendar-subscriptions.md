@@ -33,11 +33,11 @@
 
 **Interfaces:** `subscriptionOccurrences(series: Series, details: Details, now: Date): Occurrence[]`, `subscriptionEntries(now: Date): Promise<CalendarEntry[]>`, `subscriptionCalendar(entries: CalendarEntry[], site: URL, now: Date): string`, `calendarUid(slug: string, originalDate?: string): string`. Entries carry the lesson, slug, canonical path and revision.
 
-- [ ] Test 90 daily dates across DST (`expect(dates).toHaveLength(90)`), clock and bare-date boundaries, exceptions, confirmation, breaks and frozen ongoing lessons. Test empty and multilingual feeds, transparency, notes, folding and unknown times. Exercise a distant co-organised event, rescheduling, cancellation, withdrawal and failed reads (`expect(response.status()).toBe(503)`) over HTTP.
-- [ ] Run `npm test -- tests/recurrence.test.ts tests/calendar.test.ts` and `npm run e2e -- tests/subscription.spec.ts` to confirm missing exports and route.
-- [ ] Generate a bounded set in source dates, then apply the Dutch display cutoff. Query published rows once, use the primary path, and emit one `VEVENT` per date with `SEQUENCE` from revision. Return `text/calendar; charset=utf-8` with no-store and rely on database error middleware.
-- [ ] Repeat tests and exercise the outage case on the standalone build. Expect passing calendar, recurrence and HTTP tests.
-- [ ] Commit the feed and tests: `feat(calendar): publish the full upcoming agenda as an iCalendar subscription`.
+- [x] Test 90 daily dates across DST (`expect(dates).toHaveLength(90)`), clock and bare-date boundaries, exceptions, confirmation, breaks and frozen ongoing lessons. Test empty and multilingual feeds, transparency, notes, folding and unknown times. Exercise a distant co-organised event, rescheduling, cancellation, withdrawal and failed reads (`expect(response.status()).toBe(503)`) over HTTP.
+- [x] Run `npm test -- tests/recurrence.test.ts tests/calendar.test.ts` and `npm run e2e -- tests/subscription.spec.ts` to confirm missing exports and route.
+- [x] Generate a bounded set in source dates, then apply the Dutch display cutoff. Query published rows once, use the primary path, and emit one `VEVENT` per date with `SEQUENCE` from revision. Return `text/calendar; charset=utf-8` with no-store and rely on database error middleware.
+- [x] Repeat tests and exercise the outage case on the standalone build. Expect passing calendar, recurrence and HTTP tests.
+- [x] Commit the feed and tests: `feat(calendar): publish the full upcoming agenda as an iCalendar subscription`.
 
 ### Task 2: Connect the compact menu
 

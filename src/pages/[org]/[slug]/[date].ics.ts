@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { calendarFile, googleCalendar } from '@/catalog/calendar';
+import { calendarFile, calendarUid, googleCalendar } from '@/catalog/calendar';
 import { byPath } from '@/server/public-events';
 
 export const GET: APIRoute = async ({ params, site, url }) => {
@@ -22,8 +22,8 @@ export const GET: APIRoute = async ({ params, site, url }) => {
       status: 302, headers: { ...headers, Location: googleCalendar(lesson, canonical) },
     });
   }
-  const uid = lesson.originalDate ? `${event.slug}-${lesson.originalDate}` : event.slug;
-  return new Response(calendarFile(lesson, canonical, `${uid}@majmoo.nl`), {
+  const uid = calendarUid(event.slug, lesson.originalDate);
+  return new Response(calendarFile(lesson, canonical, uid), {
     headers: {
       ...headers,
       'Content-Type': 'text/calendar; charset=utf-8',

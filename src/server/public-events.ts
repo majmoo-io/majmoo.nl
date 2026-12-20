@@ -1,7 +1,10 @@
 import { and, arrayContains, eq, exists, gt, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import type { CalendarEntry } from '../catalog/calendar.ts';
 import { languageCode, languageName } from '../catalog/languages.ts';
-import { occurrences, onDate, seriesInfo, type Details, type Occurrence, type Rule } from '../catalog/recurrence.ts';
+import {
+  occurrences, onDate, seriesInfo, subscriptionOccurrences, type Details, type Occurrence, type Rule,
+} from '../catalog/recurrence.ts';
 import { dutchSchedule, dutchZone, formatDay, shiftsDutchDay, type DisplaySchedule } from '../catalog/schedule.ts';
 import { db } from './db.ts';
 import { details } from './event-details.ts';
@@ -36,7 +39,7 @@ function listings() {
   const names = db.select({ name: eventSpeakers.name }).from(eventSpeakers)
     .where(sameEvent).orderBy(eventSpeakers.position);
   return db.select({
-    slug: events.slug, paths: activePaths, expiresAt: events.expiresAt, sortAt: events.sortAt,
+    slug: events.slug, revision: events.revision, paths: activePaths, expiresAt: events.expiresAt, sortAt: events.sortAt,
     title: events.title, kind: events.kind, description: events.description,
     showOrganiser: events.showOrganiser,
     date: events.date, timeZone: events.timeZone, startTime: events.startTime,
@@ -163,6 +166,20 @@ export async function agenda(params: URLSearchParams, now: Date, past: boolean) 
   const languages = [...codes].map(code => ({ code, name: languageName(code) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'nl'));
   return { items, cities: [...cities].sort((a, b) => a.localeCompare(b, 'nl')), languages, language };
+}
+
+export async function subscriptionEntries(now: Date): Promise<CalendarEntry[]> {
+  const rows = await listings()
+    .where(and(published, or(isNotNull(events.recurrence), gt(events.expiresAt, now))))
+    .orderBy(events.slug);
+  return rows.flatMap(row => {
+    const template = details(row, row.speakers, row.organisers);
+    const lessons = row.recurrence ? subscriptionOccurrences(row.recurrence, template, now)
+      : [{ ...template, sortAt: row.sortAt.getTime(), expiresAt: row.expiresAt }];
+    return lessons.map(lesson => ({
+      lesson, slug: row.slug, publicPath: row.paths[0], revision: row.revision,
+    }));
+  });
 }
 
 export async function bySlug(slug: string) {

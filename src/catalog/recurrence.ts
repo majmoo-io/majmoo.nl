@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { z } from 'zod';
 import { spokenLanguages } from './languages.ts';
 import { livestreams, type LabelledLink } from './links.ts';
-import { bounds, dutchZone, type Schedule } from './schedule.ts';
+import { bounds, dutchSchedule, dutchZone, type Schedule } from './schedule.ts';
 
 const day = z.iso.date().refine(value => !value.startsWith('0000-'));
 const clock = z.iso.time({ precision: -1 });
@@ -252,6 +252,19 @@ export function occurrences(series: Series, details: Details, now: Date, past: b
     if (result.length >= 4) break;
   }
   return result.slice(0, 4);
+}
+
+export function subscriptionOccurrences(series: Series, details: Details, now: Date): Occurrence[] {
+  const ms = now.getTime();
+  const cutoff = Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(dutchZone)
+    .toPlainDate().add({ days: 90 }).toString();
+  const result = series.history.filter(item => item.expiresAt > ms);
+  // The first excluded source day can still be the last eligible Dutch day.
+  for (const item of generate(series, details, earliest(series, details, ms), cutoff, [])) {
+    if (item.expiresAt <= ms) continue;
+    if (dutchSchedule(item, item.sortAt, item.expiresAt).date < cutoff) result.push(item);
+  }
+  return result;
 }
 
 export function onDate(series: Series, details: Details, date: string) {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { calendarFile, googleCalendar } from '../src/catalog/calendar';
+import { calendarFile, googleCalendar, subscriptionCalendar } from '../src/catalog/calendar';
 import type { Details } from '../src/catalog/recurrence';
 
 const lesson: Details = {
@@ -8,6 +8,40 @@ const lesson: Details = {
 const url = 'https://majmoo.nl/agenda/les';
 const file = (item: Details) => calendarFile(item, url, 'test@majmoo.nl');
 const google = (item: Details) => new URL(googleCalendar(item, url)).searchParams;
+
+const site = new URL('https://majmoo.nl');
+const now = new Date('2026-12-20T11:00:00Z');
+
+it('returns a named empty subscription when nothing is scheduled', () => {
+  const data = subscriptionCalendar([], site, now);
+  expect(data).toMatch(/^BEGIN:VCALENDAR\r\nVERSION:2.0\r\n/);
+  expect(data).toContain('X-WR-CALNAME:Majmoo.nl\r\n');
+  expect(data).not.toContain('VEVENT');
+  expect(data.endsWith('END:VCALENDAR\r\n')).toBe(true);
+});
+
+it('exports free occurrences with stable identities, practical notes and no alarms', () => {
+  const base = { publicPath: '/agenda/les', revision: 3, slug: 'example' };
+  const data = subscriptionCalendar([
+    { ...base, lesson: { ...lesson, originalDate: '2098-12-31', startTime: '19:30', speakers: ['Ali', 'باسم'],
+      organisers: [{ name: 'De Bron', description: null }], spokenLanguages: ['ar', 'nl'], online: true,
+      livestreams: [{ label: 'Luister\nBEGIN:VALARM', url: 'https://example.org/live' }] } },
+    { ...base, slug: 'another', lesson },
+  ], site, now);
+  for (const line of data.split('\r\n')) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(75);
+  const text = data.replaceAll('\r\n ', '');
+  expect(text.match(/^BEGIN:VEVENT/gm)).toHaveLength(2);
+  expect(text.match(/^TRANSP:TRANSPARENT/gm)).toHaveLength(2);
+  expect(text.match(/^SEQUENCE:3/gm)).toHaveLength(2);
+  expect(text).toContain('UID:example-2098-12-31@majmoo.nl');
+  expect(text).toContain('UID:another@majmoo.nl');
+  expect(text).toContain('DTSTART:20990101T183000Z');
+  expect(text).toContain('DTSTART;VALUE=DATE:20990101');
+  expect(text).not.toMatch(/^(BEGIN:VALARM|RRULE:|DTEND:)/m);
+  expect(text).toContain('LOCATION:Online');
+  expect(text).toMatch(/DESCRIPTION:.*Ali.*باسم.*Arabisch en Nederlands.*De Bron.*Luister\\nBEGIN:VALARM.*https:\/\/example.org\/live/);
+  expect(text).toContain(`URL:${url}`);
+});
 
 it('keeps the second Dutch 02:30 when the organiser published in UTC', () => {
   const item = { ...lesson, date: '2027-10-31', timeZone: 'UTC', startTime: '01:30', endTime: '02:15' };

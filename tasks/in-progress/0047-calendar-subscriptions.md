@@ -24,7 +24,7 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - [x] Check selection, keyboard use, copy feedback and the fallback at phone and desktop sizes.
 - [x] Get approval of the subscription controls and feed behaviour.
 - [x] Plan implementation and verification after design approval.
-- [ ] Test and implement the full calendar feed.
+- [x] Test and implement the full calendar feed.
 - [ ] Test and implement the compact subscription menu.
 - [ ] Check the standalone build, responsive UI, clipboard and calendar parsing.
 
@@ -42,3 +42,4 @@ Explore how visitors could subscribe to a Majmoo.nl calendar.
 - GPT-6.3 Astra Fast: The user chose A, the compact menu, and asked to try the URL in an input with just a copy icon. Updated the proposed design to keep the link selectable and the button accessible by name.
 - GPT-6.3 Astra Fast: `calendar-link-field.html` opens directly to Google Agenda in the local companion. Chromium at 320, 375, 390 and 1232px showed the full URL and a 44px square button. Verified selection, keyboard activation, checkmark and live status, simulated denial with manual selection, back and Escape. Touch emulation at 320px selected the entire link for all four providers. Clipboard writes and calendar launches remain simulated. No product files changed.
 - GPT-6.3 Astra Fast: User approved the revised mockup and requested implementation. Wrote the [plan](../../docs/superpowers/plans/2026-12-20-calendar-subscriptions.md). All 122 baseline unit tests passed. Docker Desktop is unavailable and both local test ports were closed. The previous preview task used temporary PostgreSQL 18 and S3rver outside the repo.
+- GPT-6.3 Astra Fast: Nine unit tests failed for missing calendar functions and Chromium received 404 for `/agenda.ics`. Added bounded recurring dates, a published listing projection, shared UID and iCalendar formatting, and the subscription route. All 131 unit tests passed. Astro check, build and three standalone HTTP tests passed with temporary PostgreSQL, including a moved and cancelled lesson, withdrawal and a simulated database outage.
