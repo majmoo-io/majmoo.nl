@@ -1,7 +1,6 @@
 import { createRequire } from 'node:module';
 import { createCanvas, GlobalFonts, loadImage, type SKRSContext2D } from '@napi-rs/canvas';
 import mark from '../../public/brand/majmoo-mark.svg?raw';
-import scene from '../../public/brand/moonrise.svg?raw';
 import type { Preview } from './preview.ts';
 
 const require = createRequire(import.meta.url);
@@ -14,13 +13,13 @@ for (const weight of [500, 600, 700]) {
   }
 }
 
-const left = 540;
-const right = 1146;
+const left = 56;
+const right = 1200 - left;
 const width = right - left;
 const white = '#eef1eb';
 const mint = '#bef4c9';
 const segments = new Intl.Segmenter('nl', { granularity: 'grapheme' });
-const artwork = Promise.all([scene, mark].map(svg => loadImage(Buffer.from(svg))));
+const rosette = loadImage(Buffer.from(mark));
 
 function type(ctx: SKRSContext2D, size: number, weight: number, tracking = 0) {
   ctx.font = `${weight} ${size}px Brand, Extended, Arabic`;
@@ -28,7 +27,7 @@ function type(ctx: SKRSContext2D, size: number, weight: number, tracking = 0) {
 }
 
 export function wrapText(text: string, maxWidth: number, count: number, measure: (text: string) => number) {
-  const original = text;
+  let lastPair = text;
   const rows: string[] = [];
   while (text && measure(text) > maxWidth) {
     const last = rows.length === count - 1;
@@ -45,19 +44,20 @@ export function wrapText(text: string, maxWidth: number, count: number, measure:
     const space = text.lastIndexOf(' ', limit);
     const cut = space > 0 ? space : limit;
     rows.push(text.slice(0, cut));
+    lastPair = text;
     text = text.slice(cut).trimStart();
   }
   if (text) rows.push(text);
-  if (rows.length === 2) {
+  if (rows.length >= 2) {
     let best = Infinity;
-    for (const match of original.matchAll(/ /g)) {
-      const first = original.slice(0, match.index);
-      const second = original.slice(match.index + 1);
+    for (const match of lastPair.matchAll(/ /g)) {
+      const first = lastPair.slice(0, match.index);
+      const second = lastPair.slice(match.index + 1);
       const a = measure(first);
       const b = measure(second);
       const penalty = Math.abs(a - b) + (first.endsWith(',') ? 0 : maxWidth);
       if (a <= maxWidth && b <= maxWidth && penalty < best) {
-        rows.splice(0, 2, first, second);
+        rows.splice(-2, 2, first, second);
         best = penalty;
       }
     }
@@ -65,66 +65,79 @@ export function wrapText(text: string, maxWidth: number, count: number, measure:
   return { rows, truncated: false };
 }
 
+function block(ctx: SKRSContext2D, text: string, size: number, weight: number, count: number, tracking = 0) {
+  const spacing = /\p{Script=Arabic}/u.test(text) ? 0 : tracking;
+  type(ctx, size, weight, spacing);
+  const { rows, truncated } = wrapText(text, width, count, value => ctx.measureText(value).width);
+  let height = 0;
+  let baseline = 0;
+  const lines = rows.map((row, i) => {
+    const metrics = ctx.measureText(row);
+    // Marks above and below Arabic letters can extend beyond the usual line height.
+    const top = i ? height + size * 0.12 : 0;
+    baseline = Math.max(i ? baseline + size * 1.12 : 0, top + metrics.actualBoundingBoxAscent);
+    height = baseline + metrics.actualBoundingBoxDescent;
+    return { row, baseline };
+  });
+  return { size, weight, spacing, lines, height, truncated };
+}
+
 function heading(ctx: SKRSContext2D, title: string, maxHeight: number) {
-  for (let size = 76; ; size -= 2) {
-    type(ctx, size, 600, /\p{Script=Arabic}/u.test(title) ? 0 : -0.035);
-    const step = Math.ceil(size * 1.12);
-    const count = Math.min(4, Math.floor(maxHeight / step));
-    const { rows, truncated } = wrapText(title, width, count, text => ctx.measureText(text).width);
-    if (size <= 42 || !truncated) return { rows, step };
+  for (let size = 88; size > 42; size -= 2) {
+    const result = block(ctx, title, size, 600, 5, -0.035);
+    if (!result.truncated && result.height <= maxHeight) return result;
+  }
+  for (let count = 5; ; count--) {
+    const result = block(ctx, title, 42, 600, count, -0.035);
+    if (result.height <= maxHeight || count === 1) return result;
   }
 }
 
 export async function renderPreview({ cover }: Preview): Promise<Buffer> {
-  const [moonrise, rosette] = await artwork;
   const canvas = createCanvas(1200, 630);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#101210';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const crop = 488 * moonrise.height / canvas.height;
-  ctx.drawImage(moonrise, (moonrise.width - crop) * 0.86, 0, crop, moonrise.height, 0, 0, 488, canvas.height);
-  ctx.drawImage(rosette, left, 52, 56, 56);
+  ctx.drawImage(await rosette, left, 48, 56, 56);
   ctx.fillStyle = white;
   type(ctx, 45, 700, -0.035);
-  ctx.fillText('Majmoo.nl', left + 66, 97);
-  type(ctx, 29, 600);
-  ctx.fillText(cover.kind, right - ctx.measureText(cover.kind).width, 92);
+  ctx.fillText('Majmoo.nl', left + 66, 93);
+  type(ctx, 32, 600);
+  ctx.fillText(cover.kind, right - ctx.measureText(cover.kind).width, 88);
 
-  type(ctx, 34, 600);
-  const measure = (text: string) => ctx.measureText(text).width;
-  const { rows: speakers } = wrapText(cover.subtitle, width, 2, measure);
-  const subtitleHeight = speakers.length ? 18 + speakers.length * 44 : 0;
-  const bottom = cover.date ? 470 : 550;
-  const { rows, step } = heading(ctx, cover.title, bottom - 146 - subtitleHeight);
-  const height = rows.length * step + subtitleHeight;
-  let y = (bottom + 120 - height) / 2;
-  for (const row of rows) {
-    ctx.fillText(row, left, y + step * 0.79);
-    y += step;
+  const bottom = cover.date ? 470 : 540;
+  const speakers = block(ctx, cover.speakers, 40, 600, 2, -0.015);
+  const organisers = block(ctx, cover.organisers, 34, 500, 2);
+  const speakerGap = speakers.height ? 30 : 0;
+  const organiserGap = organisers.height ? (speakers.height ? 16 : 30) : 0;
+  const credits = speakerGap + speakers.height + organiserGap + organisers.height;
+  const title = heading(ctx, cover.title, bottom - 152 - credits);
+  let y = (bottom + 104 - title.height - credits) / 2;
+  function draw(part: ReturnType<typeof block>, color: string, gap: number) {
+    y += gap;
+    type(ctx, part.size, part.weight, part.spacing);
+    ctx.fillStyle = color;
+    for (const { row, baseline } of part.lines) ctx.fillText(row, left, y + baseline);
+    y += part.height;
   }
-  type(ctx, 34, 600);
-  ctx.fillStyle = mint;
-  for (const speaker of speakers) {
-    y += 44;
-    ctx.fillText(speaker, left, y + 7);
-  }
+  draw(title, white, 0);
+  draw(speakers, mint, speakerGap);
+  draw(organisers, '#c2cbc1', organiserGap);
 
-  let showDomain = true;
+  type(ctx, 28, 700);
+  ctx.fillStyle = white;
+  const domain = 'Majmoo.nl';
+  const domainLeft = right - ctx.measureText(domain).width;
+  ctx.fillText(domain, domainLeft, 574);
   if (cover.date) {
     ctx.fillStyle = '#343934';
     ctx.fillRect(left, bottom, width, 2);
     ctx.fillStyle = white;
-    type(ctx, 32, 700);
+    type(ctx, 34, 700);
     ctx.fillText(cover.date, left, cover.details ? 528 : 550);
     type(ctx, 32, 500);
-    const [details = ''] = wrapText(cover.details, width, 1, measure).rows;
+    const [details = ''] = wrapText(cover.details, domainLeft - left - 40, 1, text => ctx.measureText(text).width).rows;
     ctx.fillText(details, left, 574);
-    showDomain = measure(details) <= 425;
-  }
-  if (showDomain) {
-    ctx.fillStyle = white;
-    type(ctx, 26, 700);
-    ctx.fillText('majmoo.nl', right - measure('majmoo.nl'), 574);
   }
   return canvas.encode('jpeg', 90);
 }

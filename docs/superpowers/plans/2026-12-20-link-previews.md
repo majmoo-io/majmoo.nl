@@ -12,13 +12,13 @@
 
 ## Global Constraints
 
-- Use Majmoo.nl, Dutch dates and times, 1200 × 630 JPEG and the archived landscape layout.
+- Use Majmoo.nl, Dutch dates and times, 1200 × 630 JPEG and full-width text.
 - Use only public page data. No changes to publishing, storage, flyer URLs or filter behaviour.
 
 ## Review Focus
 
 - A correction or withdrawal invalidates cached event artwork.
-- A series without a next date must not expose the original schedule.
+- A series preview must stay the same when the next lesson changes or is unconfirmed.
 - A date without a start time must not show midnight.
 - Mixed scripts and long words must leave the date readable.
 - A co-organiser or dated link must identify the same occurrence as the page.
@@ -45,4 +45,15 @@
 - [x] Exercise the three page types with scripts disabled, a second organiser, a dated lesson, a correction and a withdrawal. Assert `expect(image.status()).toBe(200)`, `expect(updated).not.toBe(original)` and `expect(withdrawn.status()).toBe(404)`. Confirm the existing head lacks the tags.
 - [x] Emit the canonical and absolute preview fields in `Site`. Resolve the matching public model and version in the image endpoint before any bounded cache lookup. Return `image/jpeg` or a non-cacheable 404.
 - [x] Add a production container request for the agenda image. Run `npm run check`, `npm test`, `npm run build`, and `E2E_BUILT=1 npm run e2e`. Check the image dimensions, alt text and information hierarchy at phone width.
-- [ ] Commit, check both CI container smoke tests, promote the tested image through signed Flux, verify public URLs without JavaScript and close the task with evidence.
+- [x] Commit the metadata and endpoint for independent review.
+
+### Task 3: Full-width cards and series-only previews
+
+**Files:** `src/server/preview.ts`, `src/server/preview-image.ts`, `tests/preview.test.ts`, `tests/preview.spec.ts`, `DESIGN.md`.
+
+**Interfaces:** Keep `eventPreview(event: PublicEvent): Preview` and `renderPreview(preview: Preview): Promise<Buffer>`. Include organiser names in the cover and version. Keep the date and details empty for a series.
+
+- [x] Assert `expect(paused).toEqual(active)` for the same series, `expect(cover.organisers).toContain('De Maan, De Zon')`, dated archive details, an always-visible footer and separated Arabic lines. Run `npm test -- tests/preview.test.ts` and the preview Playwright suite against the old build. Expect missing organisers and old schedule text.
+- [x] Use the public organisers irrespective of the agenda row setting. Remove the scene, measure line extents and reserve the capitalised footer. Keep one-off and archived dates visible. Bump the layout revision.
+- [x] Run `npm run check`, `npm test`, `npm run build` and `E2E_BUILT=1 npm run e2e`. Expect all tests to pass. Inspect 1200 × 630 and 400 × 210 examples and commit.
+- [ ] Check both CI container smoke tests, promote the tested image through signed Flux, verify public URLs without JavaScript and close the task with evidence.

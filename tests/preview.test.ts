@@ -35,12 +35,48 @@ test('date-only and online events omit absent details and misleading locations',
     .toContain('Tot 16:00');
 });
 
-test('a paused series only advertises its title and public message', () => {
-  const message = 'De volgende les is nog niet bevestigd.';
-  const preview = eventPreview({ ...event, message });
-  expect(preview.description).toBe(message);
-  expect(preview.alt).toContain(message);
-  expect(JSON.stringify(preview)).not.toMatch(/december|18:20|Amsterdam|Abulfadl/);
+test('series previews keep the people and omit all next-lesson information', () => {
+  const series = { ...event, repetition: 'Wekelijks', organisers: [{ name: 'De Maan', description: null }] };
+  const active = eventPreview(series);
+  const paused = eventPreview({ ...series, message: 'De volgende les is nog niet bevestigd.' });
+  expect(paused).toEqual(active);
+  expect(eventPreview({ ...series, display: { date: '2027-01-03' }, city: 'Utrecht' })).toEqual(active);
+  expect(active.description).toContain('Ustaadh Abulfadl, Ustaadh Said Aberkan');
+  expect(active.alt).toContain('De Maan');
+  expect(JSON.stringify(active)).not.toMatch(/december|18:20|Amsterdam|volgende les|Wekelijks/);
+});
+
+test('organiser names appear on the image even when the agenda row omits them', async () => {
+  const organisers = ['De Maan', 'De Zon'].map(name => ({ name, description: null }));
+  const both = eventPreview({ ...event, organisers });
+  const single = eventPreview({ ...event, organisers: organisers.slice(0, 1) });
+  expect(both.cover.organisers).toContain('De Maan, De Zon');
+  expect(both.alt).toContain('De Maan, De Zon');
+  expect(both.description).toContain('De Maan, De Zon');
+  expect(single.imagePath).not.toBe(both.imagePath);
+  expect((await renderPreview(single)).equals(await renderPreview(both))).toBe(false);
+});
+
+test('an overnight end-only time leaves room for the location and footer', async () => {
+  const display = { date: '2027-09-22', endDate: '2027-09-23', endTime: '01:30' };
+  const preview = eventPreview({ ...event, city: 'Rotterdam', display });
+  expect(preview.cover.details).toBe('Tot 23 sep 01:30 · Rotterdam');
+  const footer = async (card: typeof preview) => sharp(await renderPreview(card))
+    .extract({ left: 976, top: 540, width: 224, height: 66 }).raw().toBuffer();
+  const logo = await footer(preview);
+  expect(logo.some(value => value > 210)).toBe(true);
+  expect(logo.equals(await footer(eventPreview({ ...event, city: 'Rotterdam '.repeat(20) })))).toBe(true);
+});
+
+test('full-width Arabic titles have a clear gap between lines', async () => {
+  const title = 'الدرس الثاني في أحكام الصلاة والوضوء وأركان الإسلام';
+  const image = await renderPreview(eventPreview({ ...event, title, speakers: [] }));
+  const text = await sharp(image).extract({ left: 50, top: 126, width: 1100, height: 330 })
+    .greyscale().raw().toBuffer();
+  const rows = Array.from({ length: 330 }, (_, i) =>
+    text.subarray(i * 1100, (i + 1) * 1100).some(value => value > 180) ? '#' : '.').join('');
+  expect(rows).toMatch(/#{30,}\.{5,}#{30,}/);
+  expect(text.subarray(0, 1100 * 20).every(value => value < 60)).toBe(true);
 });
 
 test('the archive and agenda have separate share cards', async () => {
@@ -60,6 +96,11 @@ test('two-line text keeps whole speaker names and balances the sample heading', 
   expect(wrapText('ü'.repeat(30), 8, 2, measure)).toEqual({ rows: ['üüüüüüüü', 'üüüüüüü…'], truncated: true });
 });
 
+test('a long title balances its last two lines without leaving a single short word', () => {
+  const { rows } = wrapText('Een voorbeeld van goed gedrag in de les', 18, 4, text => text.length);
+  expect(rows).toEqual(['Een voorbeeld van', 'goed gedrag', 'in de les']);
+});
+
 test('long, multilingual headings fit above the same readable date and city', async () => {
   const long = { ...event, title: 'الدرس الأول ' + 'İstanbul'.repeat(70), speakers: ['يوسف', 'Süleyman '.repeat(60)] };
   const regular = await renderPreview(eventPreview(event));
@@ -67,7 +108,7 @@ test('long, multilingual headings fit above the same readable date and city', as
   expect(await sharp(image).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
   expect(image.byteLength).toBeLessThan(300_000);
   const region = (data: Buffer, top: number, height: number) =>
-    sharp(data).extract({ left: 520, top, width: 680, height }).raw().toBuffer();
+    sharp(data).extract({ left: 0, top, width: 1200, height }).raw().toBuffer();
   expect((await region(image, 496, 134)).equals(await region(regular, 496, 134))).toBe(true);
   expect((await region(image, 150, 280)).equals(await region(regular, 150, 280))).toBe(false);
   expect((await region(image, 496, 134)).some(value => value > 210)).toBe(true);

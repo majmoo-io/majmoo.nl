@@ -6,7 +6,8 @@ import type { PublicEvent } from './public-events.ts';
 type Cover = {
   kind: string;
   title: string;
-  subtitle: string;
+  speakers: string;
+  organisers: string;
   date: string;
   details: string;
 };
@@ -29,12 +30,13 @@ function compact(value: string, limit: number) {
 }
 
 function preview(path: string, title: string, description: string, cover: Cover): Preview {
-  const version = createHash('sha256').update('layout-1:').update(JSON.stringify(cover)).digest('hex').slice(0, 16);
+  const version = createHash('sha256').update('layout-2:').update(JSON.stringify(cover)).digest('hex').slice(0, 16);
   return {
     title: `${title} · Majmoo.nl`,
     description: compact(description, 240),
     imagePath: `/og${path}.jpg?v=${version}`,
-    alt: compact([cover.kind, cover.title, cover.date, cover.details, cover.subtitle].filter(Boolean).join(' · '), 420),
+    alt: compact([cover.kind, cover.title, cover.date, cover.details, cover.speakers, cover.organisers]
+      .filter(Boolean).join(' · '), 420),
     cover,
   };
 }
@@ -44,25 +46,30 @@ export function agendaPreview(past: boolean): Preview {
   return preview(past ? '/afgelopen' : '/agenda', title,
     past ? 'Bekijk eerdere islamitische lessen en lezingen en de bijbehorende sprekers en locaties.'
       : 'Vind een islamitische les of lezing bij jou in de buurt of online. Zoek op spreker, stad of taal.',
-    { kind: past ? 'Archief' : 'Agenda', title, subtitle: '', date: '', details: '' });
+    { kind: past ? 'Archief' : 'Agenda', title, speakers: '', organisers: '', date: '', details: '' });
+}
+
+function schedule(event: PublicEvent) {
+  if (event.repetition || event.message) return { date: '', details: '' };
+  const { date, startTime, startSeason, endDate, endTime, endSeason } = event.display;
+  const until = endDate && new Date(endDate).toLocaleDateString('nl-NL', {
+    day: 'numeric', month: 'short', timeZone: 'UTC',
+    year: endDate.slice(0, 4) === date.slice(0, 4) ? undefined : 'numeric',
+  });
+  const clock = startTime
+    ? [startTime, startSeason]
+    : endTime ? ['Tot', until, endTime, endSeason] : [];
+  const place = onlineOnly(event) ? 'Online' : event.city || event.locationName;
+  const details = [clock.filter(Boolean).join(' '), place].filter(Boolean).join(' · ');
+  return { date: `${formatDay(date)} ${date.slice(0, 4)}`, details: compact(details, 140) };
 }
 
 export function eventPreview(event: PublicEvent): Preview {
   const title = compact(event.title, 260);
-  if (event.message) {
-    return preview(event.publicPath, title, event.message,
-      { kind: event.kind, title, subtitle: event.message, date: '', details: '' });
-  }
-
-  const { date, startTime, startSeason, endDate, endTime, endSeason } = event.display;
-  const day = `${formatDay(date)} ${date.slice(0, 4)}`;
-  const clock = startTime
-    ? [startTime, startSeason]
-    : endTime ? ['Tot', endDate && formatDay(endDate), endTime, endSeason] : [];
-  const place = onlineOnly(event) ? 'Online' : event.city || event.locationName;
-  const details = [clock.filter(Boolean).join(' '), place].filter(Boolean).join(' · ');
   const speakers = compact(event.speakers.join(', '), 220);
-  return preview(event.publicPath, title, [day, details, speakers].filter(Boolean).join(' · '), {
-    kind: event.kind, title, subtitle: speakers, date: day, details: compact(details, 140),
-  });
+  const names = event.organisers.map(org => org.name).join(', ');
+  const organisers = names ? compact(`Organisatie: ${names}`, 220) : '';
+  const { date, details } = schedule(event);
+  const description = [date, details, speakers, organisers].filter(Boolean).join(' · ') || `${event.kind} · ${title}`;
+  return preview(event.publicPath, title, description, { kind: event.kind, title, speakers, organisers, date, details });
 }

@@ -175,11 +175,11 @@ Clip the artwork to soft corners, switching to the smaller radius at 700px. Use 
 
 **Reuse.** The [archive](docs/design/resonance-split/README.md) retains the original layouts, SVGs, licensed font and [editable covers](docs/design/resonance-split/covers.html). [Social (1080 × 1350)](docs/design/resonance-split/social.png) is the source reference. The [OG example (1200 × 630)](docs/design/resonance-split/og-example.png) is a study. [Task 0002](tasks/in-progress/0002-event-link-previews.md) tracks per-event images and sharing metadata.
 
-**Link previews.** The [1200 × 630 JPEG renderer](src/server/preview-image.ts) reuses the moonrise and mint rosette from `public/brand/` with bundled Manrope and Noto Sans Arabic. Keep the full wordmark and kind above the title. Give speakers up to two mint lines, breaking between names when possible. Reserve the area below the rule for the Dutch date, time and place. When a series has no confirmed date, show its public status below the title. The agenda and archive have their own undated covers. Check long titles and mixed scripts at 400 × 210. Bump the layout version in [preview.ts](src/server/preview.ts) when changing the artwork or typography so chat clients receive a new image URL.
+**Link previews.** The [1200 × 630 JPEG renderer](src/server/preview-image.ts) pairs the mint rosette with bundled Manrope and Noto Sans Arabic. Give the title the full width below the wordmark and event kind. Follow with up to two mint lines of speakers and two quieter lines of organisers. Keep **Majmoo.nl** at bottom right. One-off events and dated archive links show the Dutch date, available time and place below a rule. Series previews omit the next lesson's schedule, location and status, including in the metadata. The agenda and archive have their own undated covers. Check long titles and mixed scripts at 400 × 210. Bump the layout version in [preview.ts](src/server/preview.ts) when changing the artwork or typography so chat clients receive a new image URL.
 
 ## Do's and Don'ts
 
 - **Do** keep the illustration and text separate so each format can reflow.
-- **Do** use Majmoo.nl for the brand and majmoo.nl for the domain.
+- **Do** use Majmoo.nl for the brand, including the preview footer, and majmoo.nl in URLs.
 - **Don't** crop the Social portrait into a landscape preview.
 - **Don't** replace an organiser's original flyer with a Majmoo.nl cover.
