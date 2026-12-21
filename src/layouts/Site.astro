@@ -12,6 +12,7 @@ interface Props {
 const { title, path, preview } = Astro.props;
 const canonical = path && new URL(path, Astro.site);
 const image = preview && new URL(preview.imagePath, Astro.site);
+const analyticsEnabled = process.env.UMAMI_ENABLED === 'true';
 ---
 
 <!doctype html>
@@ -44,6 +45,18 @@ const image = preview && new URL(preview.imagePath, Astro.site);
         <meta name="twitter:image" content={image?.href} />
         <meta name="twitter:image:alt" content={preview.alt} />
       </>
+    )}
+    {analyticsEnabled && canonical && (
+      <script
+        is:inline
+        defer
+        src="https://cloud.umami.is/script.js"
+        referrerpolicy="no-referrer"
+        data-website-id="6933ccde-a712-48c4-905c-137de5950f42"
+        data-domains={canonical.hostname}
+        data-exclude-search="true"
+        data-exclude-hash="true"
+      ></script>
     )}
   </head>
   <body>
