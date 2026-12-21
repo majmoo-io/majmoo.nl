@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { request as post, type IncomingMessage } from 'node:http';
 import { expect, test } from '@playwright/test';
 import { createEvent } from './agent';
 
@@ -86,4 +88,29 @@ test('cross-origin or invalid requests cannot change the preference', async ({ r
     expect(response.status()).toBe(status);
     expect(response.headers()['set-cookie']).toBeUndefined();
   }
+});
+
+test('only small URL-encoded privacy choices can change the cookie', async ({ request, baseURL }) => {
+  const headers = { origin: baseURL!, 'sec-fetch-site': 'same-origin' };
+  const options = { headers, maxRedirects: 0 };
+  const extra = 'x'.repeat(256);
+  const oversized = await request.post('/privacy', { ...options, form: { keuze: 'uit', extra } });
+  const multipart = await request.post('/privacy', { ...options, multipart: { keuze: 'uit' } });
+  for (const [response, status] of [[oversized, 413], [multipart, 415]] as const) {
+    expect.soft(response.status()).toBe(status);
+    expect.soft(response.headers()['set-cookie']).toBeUndefined();
+    expect(response.headers()['cache-control']).toBe('no-store');
+  }
+
+  const upload = post(new URL('/privacy', baseURL), {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/x-www-form-urlencoded' },
+  });
+  const received = once(upload, 'response');
+  upload.write('keuze=uit&extra=');
+  upload.end(extra);
+  const [response] = await received as [IncomingMessage];
+  response.resume();
+  expect(response.statusCode).toBe(413);
+  expect(response.headers['set-cookie']).toBeUndefined();
+  expect(response.headers['cache-control']).toBe('no-store');
 });

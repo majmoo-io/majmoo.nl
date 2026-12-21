@@ -77,6 +77,11 @@ test('the built site counts public loads on the server and respects the browser 
         headers: { host: 'majmoo.nl', 'x-forwarded-proto': 'https', origin: source },
       });
       expect(response.status(), source).toBe(status);
+      if (status === 303) {
+        // The browser has not saved the API client's opt-out cookie.
+        await page.goto(local + response.headers().location);
+        await expect(page.getByRole('alert')).toContainText('Je keuze is niet opgeslagen');
+      }
     }
     for (const path of ['/', '/?q=synthetic-search#fragment', '/?periode=afgelopen', canonical, alias, `${alias}/2000-01-03`, '/privacy']) {
       expect((await page.goto(local + path))?.status(), path).toBe(200);

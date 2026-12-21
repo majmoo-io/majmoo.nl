@@ -14,11 +14,28 @@ if (request.method === 'POST') {
   if (origin ? origin !== SITE_ORIGIN : request.headers.get('sec-fetch-site') !== 'same-origin') {
     return new Response('Ongeldige herkomst.', { status: 403, headers: noStore });
   }
-  const form = await request.formData().catch(() => null);
-  const choice = form?.get('keuze');
-  if (choice !== 'uit' && choice !== 'aan') {
-    return new Response('Ongeldige keuze.', { status: 400, headers: noStore });
+  const type = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (type !== 'application/x-www-form-urlencoded') {
+    return new Response('Ongeldig formulier.', { status: 415, headers: noStore });
   }
+  const invalid = () => new Response('Ongeldige keuze.', { status: 400, headers: noStore });
+  const tooLarge = () => new Response('Het formulier is te groot.', { status: 413, headers: noStore });
+  const bytes = new Uint8Array(128);
+  if (Number(request.headers.get('content-length')) > bytes.length) return tooLarge();
+  if (!request.body) return invalid();
+  let size = 0;
+  try {
+    for await (const chunk of request.body.values({ preventCancel: true })) {
+      if (size + chunk.length > bytes.length) return tooLarge();
+      bytes.set(chunk, size);
+      size += chunk.length;
+    }
+  } catch {
+    return invalid();
+  }
+  const form = new URLSearchParams(new TextDecoder().decode(bytes.subarray(0, size)));
+  const choice = form.get('keuze');
+  if (form.size !== 1 || (choice !== 'uit' && choice !== 'aan')) return invalid();
   const options = { path: '/', httpOnly: true, sameSite: 'lax', secure: SITE_ORIGIN?.startsWith('https:') } as const;
   if (choice === 'uit') cookies.set(optOutCookie, '1', { ...options, maxAge: 31536000 });
   else cookies.delete(optOutCookie, options);
