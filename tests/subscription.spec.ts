@@ -124,7 +124,7 @@ test('enlarged instructions and copy control stay reachable on narrow screens', 
   await copy.click();
   await expect(panel.getByRole('status')).toBeInViewport({ ratio: 1 });
   expect(await panel.evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  expect(await page.locator('html').evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0);
 });
 
 test('a blocked clipboard leaves the address selected for manual copy', async ({ page }) => {
