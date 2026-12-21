@@ -41,6 +41,10 @@ test.describe('Volg ons without JavaScript', () => {
           const box = (await link.boundingBox())!;
           expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
         }
+        await links.last().press('Tab');
+        const privacy = page.getByRole('link', { name: 'Privacy' });
+        await expect(privacy).toBeFocused();
+        await expect(privacy).toBeInViewport({ ratio: 1 });
       }
     }
   });

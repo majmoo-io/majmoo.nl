@@ -321,6 +321,7 @@ test('browse by period, search and city', async ({ request, page }) => {
     'Volg Majmoo.nl op X',
     'Volg Majmoo.nl op Instagram',
     'Volg het WhatsApp-kanaal van Majmoo.nl',
+    'Privacy',
   ]) {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
@@ -340,8 +341,6 @@ test('browse by period, search and city', async ({ request, page }) => {
   await expect(links).toHaveCount(3);
   expect(await urls()).toEqual([early.url, late.url, later.url]);
   await expect(links.last()).toContainText('Park 4');
-  await links.last().press('Tab');
-  await expect(page.getByRole('link', { name: 'Privacy' })).toBeFocused();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'Vrijdag 18 december 2099', 'Zaterdag 19 december 2099',
   ]);

@@ -23,7 +23,7 @@ const year = now.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: dutchZ
 const filtered = params.get('q') || params.get('stad') || language;
 ---
 
-<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)} preview={agendaPreview(past)}>
+<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)} preview={agendaPreview(past)} privacyFooter={false}>
   <main class="split">
     <div class="night-cover">
       <header class="masthead"><Wordmark /></header>
@@ -32,6 +32,7 @@ const filtered = params.get('q') || params.get('stad') || language;
         <p>Islamitische lessen<br />en lezingen</p>
       </div>
       <SocialLinks />
+      <a class="privacy-link" href="/privacy">Privacy</a>
     </div>
     <div class="program">
       <AgendaFilters {past} {params} {cities} {languages} {language} />

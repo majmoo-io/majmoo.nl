@@ -10,7 +10,7 @@ The owner wants pageview totals in the existing Umami Cloud dashboard for **ever
 
 ## Visitor experience
 
-Use a quiet **Privacy** link in the shared footer after the listings on both agendas and after the article on lecture pages. Keep the agenda wordmark and social links in place, and keep **Terug naar de agenda** in the lecture header. Future pages inherit the footer by default. Keep the link visible on empty agendas and reachable without JavaScript.
+Place **Privacy** directly below **Volg ons** on both agendas, outside the social navigation and without another divider. On lecture pages keep **Terug naar de agenda** in the header and **Privacy** in the shared footer after the article. Future pages inherit the footer by default. Keep the link visible on empty agendas and reachable without JavaScript.
 
 At `/privacy`, reuse the reader's masthead, 700px column, phone gutters, type and mint focus. Lead with the choice. No pop-up, overlay or extra artwork. Proposed copy when counting is active:
 

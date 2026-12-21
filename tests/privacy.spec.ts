@@ -5,28 +5,49 @@ import { createEvent } from './agent';
 
 test.use({ javaScriptEnabled: false });
 
-test('both empty agendas and lectures have one accessible privacy link in the footer', async ({ request, page }) => {
-  const lecture = await createEvent(request, { date: '2099-01-02' });
-  for (const path of ['/?q=empty-0061', '/afgelopen?q=empty-0061', lecture.url]) {
+test('both empty agendas put Privacy directly under Volg ons without a second divider', async ({ page }) => {
+  for (const path of ['/?q=empty-0061', '/afgelopen?q=empty-0061']) {
     await page.goto(path);
+    const social = page.getByRole('navigation', { name: 'Volg Majmoo.nl' });
     const link = page.getByRole('link', { name: 'Privacy', exact: true });
     await expect(link).toHaveCount(1);
     await expect(link).toHaveAttribute('href', '/privacy');
-    const footer = page.getByRole('contentinfo');
-    await expect(footer.getByRole('link', { name: 'Privacy' })).toBeVisible();
+    await expect(page.getByRole('contentinfo')).toHaveCount(0);
+    await expect(link).toHaveCSS('border-top-width', '0px');
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
-      const main = (await page.getByRole('main').boundingBox())!;
-      const bottom = (await footer.boundingBox())!;
-      expect(bottom.y).toBeGreaterThanOrEqual(main.y + main.height);
-      expect(bottom.x).toBeCloseTo(main.x);
-      expect(bottom.width).toBeCloseTo(main.width);
+      const row = (await social.boundingBox())!;
       const box = (await link.boundingBox())!;
+      expect(box.x).toBeCloseTo(row.x);
+      expect(box.y).toBeCloseTo(row.y + row.height);
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
+      if (width > 900) {
+        expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+      }
     }
   }
-  await page.getByRole('link', { name: 'Privacy' }).click();
+});
+
+test('lectures keep one accessible Privacy link after the article', async ({ request, page }) => {
+  const lecture = await createEvent(request, { date: '2099-01-02' });
+  await page.goto(lecture.url);
+  const footer = page.getByRole('contentinfo');
+  const link = footer.getByRole('link', { name: 'Privacy' });
+  await expect(page.getByRole('link', { name: 'Privacy' })).toHaveCount(1);
+  await expect(link).toHaveAttribute('href', '/privacy');
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const main = (await page.getByRole('main').boundingBox())!;
+    const bottom = (await footer.boundingBox())!;
+    expect(bottom.y).toBeGreaterThanOrEqual(main.y + main.height);
+    expect(bottom.x).toBeCloseTo(main.x);
+    expect(bottom.width).toBeCloseTo(main.width);
+    const box = (await link.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+  }
+  await link.click();
   await expect(page).toHaveTitle('Privacy · Majmoo.nl');
   await page.getByRole('link', { name: 'Terug naar de agenda' }).click();
   await expect(page).toHaveURL('/');
