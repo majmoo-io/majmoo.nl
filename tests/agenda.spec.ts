@@ -318,6 +318,7 @@ test('browse by period, search and city', async ({ request, page }) => {
   expect(response?.headers()['cache-control']).toBe('no-store');
   for (const name of [
     'Majmoo.nl',
+    'Privacy',
     'Volg Majmoo.nl op X',
     'Volg Majmoo.nl op Instagram',
     'Volg het WhatsApp-kanaal van Majmoo.nl',

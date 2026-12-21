@@ -126,6 +126,21 @@ button, select {
   height: 42px;
 }
 
+.privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 570;
+}
+
+.privacy-link:is(:hover, :focus-visible) {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 .landscape, .detail-art {
   border-radius: 19px;
   background: #132529;
@@ -449,9 +464,32 @@ button, select {
 }
 
 /* Event reader */
-.detail {
+.detail, .privacy-footer {
   width: min(700px, 100% - 56px);
   margin-inline: auto;
+}
+
+.privacy-footer {
+  border-top: 1px solid var(--border);
+  padding-block: 8px 24px;
+}
+
+.privacy-choice { scroll-margin-top: 24px }
+
+.privacy-choice button {
+  min-height: 44px;
+  margin-block: 14px 6px;
+  padding: 8px 18px;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.privacy-choice button:hover { background: var(--foreground) }
+
+.detail {
   padding: 42px 0 72px;
   overflow-wrap: anywhere;
   line-height: 1.6;
@@ -583,10 +621,8 @@ button, select {
 }
 
 @media (max-width: 700px) {
-  .split, .detail {
-    width: calc(100% - 38px);
-    padding-bottom: 42px;
-  }
+  .split, .detail, .privacy-footer { width: calc(100% - 38px) }
+  .split, .detail { padding-bottom: 42px }
 
   .masthead { min-height: 76px }
   .masthead > a:first-child { font-size: 25px; gap: 9px }

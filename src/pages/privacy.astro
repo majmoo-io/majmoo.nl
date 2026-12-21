@@ -1,0 +1,77 @@
+---
+import { ArrowLeft } from 'lucide-react';
+import Wordmark from '@/components/Wordmark.astro';
+import Site from '@/layouts/Site.astro';
+import { SITE_ORIGIN } from '@/server/env';
+import { optOutCookie, reportingEnabled } from '@/server/pageviews';
+
+const { request, cookies } = Astro;
+const noStore = { 'Cache-Control': 'no-store' };
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+if (request.method === 'POST') {
+  const origin = request.headers.get('origin');
+  if (origin ? origin !== SITE_ORIGIN : request.headers.get('sec-fetch-site') !== 'same-origin') {
+    return new Response('Ongeldige herkomst.', { status: 403, headers: noStore });
+  }
+  const form = await request.formData().catch(() => null);
+  const choice = form?.get('keuze');
+  if (choice !== 'uit' && choice !== 'aan') {
+    return new Response('Ongeldige keuze.', { status: 400, headers: noStore });
+  }
+  const options = { path: '/', httpOnly: true, sameSite: 'lax', secure: SITE_ORIGIN?.startsWith('https:') } as const;
+  if (choice === 'uit') cookies.set(optOutCookie, '1', { ...options, maxAge: 31536000 });
+  else cookies.delete(optOutCookie, options);
+  return new Response(null, {
+    status: 303, headers: { ...noStore, Location: `/privacy?keuze=${choice}#keuze` },
+  });
+}
+
+const enabled = reportingEnabled(request);
+const optedOut = cookies.get(optOutCookie)?.value === '1';
+const requested = Astro.url.searchParams.get('keuze');
+const failed = requested === (optedOut ? 'aan' : 'uit');
+if (failed) Astro.locals.pageviewPath = false;
+---
+
+<Site title="Privacy" path="/privacy" privacyFooter={false}>
+  <div class="detail">
+    <header class="masthead">
+      <Wordmark />
+      <a class="back" href="/"><ArrowLeft size={18} aria-hidden="true" />Terug naar de agenda</a>
+    </header>
+    <main>
+      <h1>Privacy</h1>
+      {enabled ? (
+        <p>We tellen hoe vaak elke pagina wordt bekeken. Zo zien we welke lessen en lezingen veel belangstelling krijgen.</p>
+      ) : (
+        <p>We tellen op dit moment geen paginaweergaven.</p>
+      )}
+      <section id="keuze" class="privacy-choice">
+        <h2>Jouw keuze</h2>
+        <p class="description" role="status">{optedOut
+          ? 'Je paginaweergaven tellen niet mee in deze browser.'
+          : enabled
+            ? 'Je paginaweergaven tellen mee in deze browser.'
+            : 'Je paginaweergaven tellen mee als we weer gaan tellen.'}</p>
+        {failed && <p role="alert">Je keuze is niet opgeslagen. Controleer of je browser cookies van Majmoo.nl toestaat en probeer het opnieuw.</p>}
+        <form action="/privacy" method="post">
+          <button type="submit" name="keuze" value={optedOut ? 'aan' : 'uit'}>
+            {optedOut ? 'Weer meetellen' : 'Niet meer meetellen'}
+          </button>
+        </form>
+        <p>Je keuze geldt voor volgende pagina’s die je in deze browser opent.</p>
+      </section>
+      <section>
+        <h2>Wat krijgt Umami?</h2>
+        <p>Als we tellen, stuurt onze server alleen de naam van de site en het openbare paginapad naar Umami, bijvoorbeeld /afgelopen. Umami ziet wanneer dat gebeurt.</p>
+        <p>We sturen je IP-adres, browsergegevens, zoekopdrachten, filters en de pagina waar je vandaan komt niet mee.</p>
+      </section>
+      <section>
+        <h2>Hoe onthouden we je keuze?</h2>
+        <p>Alleen als je niet mee wilt tellen, plaatst Majmoo.nl een cookie. Die heeft voor iedereen dezelfde waarde en vervalt na één jaar. Kies je voor ‘Weer meetellen’, dan verwijderen we de cookie.</p>
+        <p>Als de cookie verloopt of je hem zelf verwijdert, moet je je keuze opnieuw doorgeven.</p>
+      </section>
+    </main>
+  </div>
+</Site>

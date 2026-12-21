@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+import { createEvent } from './agent';
+
+test.use({ javaScriptEnabled: false });
+
+test('both empty agendas and lectures have one accessible privacy link', async ({ request, page }) => {
+  const lecture = await createEvent(request, { date: '2099-01-02' });
+  for (const path of ['/?q=empty-0061', '/afgelopen?q=empty-0061', lecture.url]) {
+    await page.goto(path);
+    const link = page.getByRole('link', { name: 'Privacy', exact: true });
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute('href', '/privacy');
+    await expect(page.locator(path === lecture.url ? 'footer a' : '.masthead a').last()).toHaveText('Privacy');
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const box = (await link.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+  }
+  await page.getByRole('link', { name: 'Privacy' }).click();
+  await expect(page).toHaveTitle('Privacy · Majmoo.nl');
+  await page.getByRole('link', { name: 'Terug naar de agenda' }).click();
+  await expect(page).toHaveURL('/');
+});
+
+test('keyboard users can opt out in advance, reload, and undo it without JavaScript', async ({ page, context }) => {
+  const response = await page.goto('/privacy');
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()['cache-control']).toBe('no-store');
+  await expect(page.getByText('We tellen op dit moment geen paginaweergaven.')).toBeVisible();
+  const optOut = page.getByRole('button', { name: 'Niet meer meetellen' });
+  const optIn = page.getByRole('button', { name: 'Weer meetellen' });
+  const preference = async () => (await context.cookies()).find(c => c.name === 'majmoo_opt_out');
+  expect(await preference()).toBeUndefined();
+  await expect(optOut).toBeVisible();
+  await page.getByRole('link', { name: 'Terug naar de agenda' }).press('Tab');
+  await expect(optOut).toBeFocused();
+  expect(await optOut.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect((await optOut.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.keyboard.press('Enter');
+  await expect(optIn).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Je paginaweergaven tellen niet mee in deze browser.');
+  const cookie = await preference();
+  expect(cookie).toMatchObject({ value: '1', path: '/', httpOnly: true, sameSite: 'Lax', domain: '127.0.0.1' });
+  expect(Math.abs(cookie!.expires - Date.now() / 1000 - 31536000)).toBeLessThan(30);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Privacy' }).click();
+  await page.reload();
+  await expect(optIn).toBeVisible();
+  await optIn.click();
+  await expect(optOut).toBeVisible();
+  expect(await preference()).toBeUndefined();
+  await expect(page.getByRole('status')).toContainText('als we weer gaan tellen');
+});
+
+test('a browser that discards the cookie sees a retry instead of a saved preference', async ({ request, page, baseURL }) => {
+  const response = await request.post('/privacy', {
+    form: { keuze: 'uit' }, headers: { Origin: baseURL!, 'Sec-Fetch-Site': 'same-origin' }, maxRedirects: 0,
+  });
+  expect(response.status()).toBe(303);
+  expect(response.headers()['cache-control']).toBe('no-store');
+  expect(response.headers()['set-cookie']).toContain('majmoo_opt_out=1');
+  // The page and the API client have separate cookie jars.
+  await page.goto(response.headers().location);
+  await expect(page.getByRole('alert')).toContainText('Je keuze is niet opgeslagen');
+  await expect(page.getByRole('button', { name: 'Weer meetellen' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Niet meer meetellen' }).click();
+  await expect(page.getByRole('button', { name: 'Weer meetellen' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.goto('/privacy?keuze=aan');
+  await expect(page.getByRole('status')).toContainText('tellen niet mee');
+  await expect(page.getByRole('button')).toHaveAccessibleName('Weer meetellen');
+});
+
+test('cross-origin or invalid requests cannot change the preference', async ({ request, baseURL }) => {
+  for (const [origin, keuze, status] of [['https://example.test', 'aan', 403], [baseURL!, 'invalid', 400]] as const) {
+    const response = await request.post('/privacy', {
+      form: { keuze }, headers: { Origin: origin, 'Sec-Fetch-Site': status === 403 ? 'cross-site' : 'same-origin' },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(status);
+    expect(response.headers()['set-cookie']).toBeUndefined();
+  }
+});

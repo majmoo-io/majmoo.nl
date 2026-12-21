@@ -23,10 +23,13 @@ const year = now.toLocaleDateString('nl-NL', { year: 'numeric', timeZone: dutchZ
 const filtered = params.get('q') || params.get('stad') || language;
 ---
 
-<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)} preview={agendaPreview(past)}>
+<Site title={past ? 'Afgelopen' : 'Agenda'} path={agendaPath(past)} preview={agendaPreview(past)} privacyFooter={false}>
   <main class="split">
     <div class="night-cover">
-      <header class="masthead"><Wordmark /></header>
+      <header class="masthead">
+        <Wordmark />
+        <a class="privacy-link" href="/privacy">Privacy</a>
+      </header>
       <div class="landscape">
         <img src="/brand/moonrise.svg" alt="" fetchpriority="high" />
         <p>Islamitische lessen<br />en lezingen</p>

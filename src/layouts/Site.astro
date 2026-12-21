@@ -7,9 +7,10 @@ interface Props {
   title: string;
   path?: string;
   preview?: Preview;
+  privacyFooter?: boolean;
 }
 
-const { title, path, preview } = Astro.props;
+const { title, path, preview, privacyFooter = true } = Astro.props;
 const canonical = path && new URL(path, Astro.site);
 const image = preview && new URL(preview.imagePath, Astro.site);
 if (canonical) Astro.locals.pageviewPath ??= canonical.pathname;
@@ -49,5 +50,8 @@ if (canonical) Astro.locals.pageviewPath ??= canonical.pathname;
   </head>
   <body>
     <slot />
+    {privacyFooter && (
+      <footer class="privacy-footer"><a class="privacy-link" href="/privacy">Privacy</a></footer>
+    )}
   </body>
 </html>
