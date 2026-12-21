@@ -39,7 +39,10 @@ export function reportPageview(context: APIContext, response: Response) {
 async function send(url: string) {
   pending++;
   try {
-    const response = await fetch('https://gateway.umami.is/api/send', {
+    const endpoint = process.env.UMAMI_RELAY === 'true'
+      ? 'http://majmoo-umami.majmoo-nl.svc.cluster.local:8080/api/send'
+      : 'https://gateway.umami.is/api/send';
+    const response = await fetch(endpoint, {
       method: 'POST',
       // Umami's collector classifies a bare product/version as automated traffic.
       headers: { 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0 (pageviews; majmoo.nl)' },

@@ -157,17 +157,18 @@ HTTP-only cookie at `/` with `SameSite=Lax`, `Secure` on HTTPS and a one-year
 lifetime. Opting back in deletes it. A redirect checks the resulting cookie;
 the page offers a retry if the choice did not persist.
 
-Before live activation:
+Majmoo.nl (info@majmoo.nl) uses legitimate interest to measure page popularity
+and improve the agenda. The owner confirmed the [standard terms](https://umami.is/dpa)
+and [Hobby retention of six months](https://umami.is/pricing). Review the notice
+before changing the plan, purpose, data or recipient.
 
-1. Confirm the operator, privacy contact, lawful basis for default counting,
-   Umami processing terms and retention. Complete the Dutch notice with
-   those details, rights and complaint options, and obtain owner approval.
-2. Keep the public Host and forward HTTPS from the trusted proxy. Restrict
-   outbound collector access to `https://gateway.umami.is/api/send`. The
-   current production network policy blocks that connection.
-3. Check the [intercepted production build test](tests/pageviews.spec.ts).
-   After an approved release, verify real pageview delivery in Umami and
-   confirm opt-out. Unset the runtime switch to stop reporting.
+Keep the public Host and forward HTTPS from the trusted proxy. On Qurtuba,
+`UMAMI_RELAY=true` selects the private `majmoo-umami` service. Only the relay
+can reach the collector at `https://gateway.umami.is/api/send`. There is no
+fallback on failure. Without the relay flag the server sends directly to
+that same HTTPS endpoint. Check the [intercepted build test](tests/pageviews.spec.ts),
+verify opt-out and confirm acknowledgements on real traffic. Unset
+`UMAMI_ENABLED` to stop reporting.
 
 See [decision 0014](decisions/accepted/0014-server-side-pageviews.md).
 

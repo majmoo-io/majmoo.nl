@@ -30,7 +30,10 @@ test('the built site counts public loads on the server and respects the browser 
     };
     await import('./dist/server/entry.mjs');
   `], {
-    env: { ...process.env, HOST: '127.0.0.1', PORT: '0', SITE_ORIGIN: 'https://majmoo.nl', UMAMI_ENABLED: 'true' },
+    env: {
+      ...process.env, HOST: '127.0.0.1', PORT: '0', SITE_ORIGIN: 'https://majmoo.nl',
+      UMAMI_ENABLED: 'true', UMAMI_RELAY: 'true',
+    },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   const closed = once(server, 'close');
@@ -91,6 +94,11 @@ test('the built site counts public loads on the server and respects the browser 
     const paths = () => reports.map(r => r.payload.url);
     await expect.poll(paths).toEqual(expectedPaths);
     await expect(page.getByRole('status')).toHaveText('Je paginaweergaven tellen mee in deze browser.');
+    await expect(page.getByRole('link', { name: 'info@majmoo.nl' })).toHaveAttribute('href', 'mailto:info@majmoo.nl');
+    await expect(page.getByRole('main')).toContainText('gerechtvaardigd belang');
+    await expect(page.getByRole('main')).toContainText('zes maanden');
+    await expect(page.getByRole('main')).toContainText('Verenigde Staten');
+    await expect(page.getByRole('link', { name: 'Autoriteit Persoonsgegevens' })).toHaveAttribute('href', /^https:\/\/autoriteitpersoonsgegevens\.nl\//);
     await page.getByRole('button', { name: 'Niet meer meetellen' }).click();
     await expect(page.getByRole('button', { name: 'Weer meetellen' })).toBeVisible();
     expect(await page.context().cookies()).toContainEqual(expect.objectContaining({ name: 'majmoo_opt_out', secure: true }));
@@ -106,7 +114,7 @@ test('the built site counts public loads on the server and respects the browser 
     expect(external).toEqual([]);
     expect(JSON.stringify(reports)).not.toMatch(/synthetic-search|fragment|192\.0\.2\.1|majmoo_opt_out|Mozilla/i);
     for (const report of reports) {
-      expect(report.endpoint).toBe('https://gateway.umami.is/api/send');
+      expect(report.endpoint).toBe('http://majmoo-umami.majmoo-nl.svc.cluster.local:8080/api/send');
       expect(report.headers).toEqual({ 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0 (pageviews; majmoo.nl)' });
     }
   } finally {

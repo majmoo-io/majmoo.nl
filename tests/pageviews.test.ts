@@ -6,6 +6,7 @@ const send = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.stubGlobal('fetch', send.mockReset().mockImplementation(async () => new Response(null)));
   vi.stubEnv('UMAMI_ENABLED', 'true');
+  vi.stubEnv('UMAMI_RELAY', undefined);
   vi.stubEnv('SITE_ORIGIN', 'https://majmoo.nl');
 });
 afterEach(() => {
@@ -69,6 +70,21 @@ it('counts public loads once with only the site and public path, including alias
 it('counts a new dynamic route without copying arbitrary path segments', async () => {
   await visit('/nieuw/secret', { route: '/nieuw/[slug]' });
   expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).payload.url).toBe('/nieuw/[slug]');
+});
+
+it('can route the same report through only the fixed private collector', async () => {
+  await visit('/?q=private');
+  vi.stubEnv('UMAMI_RELAY', 'true');
+  await visit('/?q=private');
+  await visit('/', { optedOut: true });
+  vi.stubEnv('UMAMI_RELAY', 'https://other.invalid');
+  await visit('/');
+  expect(send.mock.calls.map(([url]) => url)).toEqual([
+    'https://gateway.umami.is/api/send',
+    'http://majmoo-umami.majmoo-nl.svc.cluster.local:8080/api/send',
+    'https://gateway.umami.is/api/send',
+  ]);
+  expect(send.mock.calls[1][1]?.body).toEqual(send.mock.calls[0][1]?.body);
 });
 
 it('distinguishes public organisers from excluded routes with the same prefix', async () => {

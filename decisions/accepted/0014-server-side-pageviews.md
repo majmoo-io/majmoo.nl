@@ -11,7 +11,7 @@ The owner needs pageviews for every current and future public page, including ea
 
 ## Decision
 
-Report successful public page loads from the server to the existing Umami property. Send the public path and fixed site information. Keep search terms, query strings, fragments and visitor details out of the report. Provide a Dutch notice and a browser-specific opt-out. Keep production reporting disabled pending review of the visitor privacy setup.
+Report successful public page loads from the server to the existing Umami property. Send the public path and fixed site information. Keep search terms, query strings, fragments and visitor details out of the report. Provide a Dutch notice and a browser-specific opt-out.
 
 ## Alternatives considered
 
@@ -22,4 +22,4 @@ Report successful public page loads from the server to the existing Umami proper
 
 Umami receives a path and observes the server's connection and report time. Pageview totals are approximate. Visitor, session, location and device statistics cannot describe the audience. A visitor can decline future counting with a first-party preference cookie. Each new public page inherits counting; private or sensitive routes need explicit protection.
 
-The owner approved building and testing this design locally. Live collection requires the [activation checks](../../README.md#pageviews-and-privacy), including a complete notice and restricted network access to the gateway.
+On 2026-12-21 the owner approved activation with Majmoo.nl as operator, info@majmoo.nl as contact, legitimate interest in measuring page popularity, Umami's standard processing terms and six-month Hobby retention. A separate process with restricted network access forwards the reports so the web application needs no direct Internet access. See the [operating instructions](../../README.md#pageviews-and-privacy).
