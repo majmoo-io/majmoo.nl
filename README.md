@@ -80,7 +80,8 @@ keeps their data; keep the same `.env` when reusing the volumes.
 | `POSTGRES_PASSWORD` | Local PostgreSQL bootstrap password. |
 | `POSTGRES_APP_PASSWORD`, `POSTGRES_MIGRATION_PASSWORD`, `POSTGRES_TEST_PASSWORD` | Initial role passwords, also used in the corresponding URLs. |
 | `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `TEST_DATABASE_URL` | App and migration URLs for `majmoo`, plus the separate `majmoo_test` URL. |
-| `SITE_ORIGIN` | Origin for absolute listing URLs. Match the running server, including its port. |
+| `SITE_ORIGIN` | Origin for absolute listing URLs and the privacy form. Match the public origin exactly, including its port, without a trailing slash. |
+| `UMAMI_ENABLED` | Optional. Omit to keep pageviews off. Read [Pageviews and privacy](#pageviews-and-privacy) before enabling. |
 | `PUBLISH_TOKEN`, `TEST_PUBLISH_TOKEN` | Distinct bearer credentials for development and tests. |
 | `S3_ENDPOINT`, `S3_REGION` | Path-style S3 endpoint and signing region (`us-east-1` locally). |
 | `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` | Local Silo administrator credentials. |
@@ -125,6 +126,50 @@ Migration `0009` adds optional spoken languages. Existing events and saved
 lessons have no confirmed language until one is supplied. Migration `0010`
 lets corrections remember if a one-off has already started. Migration `0011`
 adds livestream links. Existing events start with an empty list.
+
+## Pageviews and privacy
+
+The [middleware](src/middleware.ts) counts successful public HTML GETs when
+`UMAMI_ENABLED=true`, `SITE_ORIGIN=https://majmoo.nl` and the actual Host is
+`majmoo.nl` (optionally `:443`). Collection defaults to off. The browser never
+contacts Umami. The [server](src/server/pageviews.ts) sends the property ID,
+site hostname and public path with a fixed User-Agent. Umami sees the server's
+network connection and the time of each report. Use **pageviews** in the
+dashboard. Visitor, device and location reports cannot describe the audience.
+
+Reloads and searches count again. Query strings, fragments, titles, referrers
+and visitor headers stay out of reports. Co-organiser links use the same
+lecture path; dated archive pages keep their date. Redirects, errors, feeds,
+assets, APIs, recognised crawlers and prefetches are excluded. Counts are
+approximate: cache restores and failed sends may be missed, and some bots
+can look like visitors. Each process allows 16 pending reports, with a
+two-second timeout and no retries. A delivery failure leaves the page available.
+
+New server-rendered pages count under their Astro route pattern by default.
+Pass a trusted public `path` to `Site` for separate dynamic page totals.
+Never use arbitrary request data for that path. Set `Astro.locals.pageviewPath = false`
+in private or sensitive pages before rendering. Check coverage separately if a
+new page bypasses middleware through prerendering or caching.
+
+The [Dutch privacy page](src/pages/privacy.astro) lets visitors opt out even
+when reporting is off. Only an objection sets `majmoo_opt_out=1`, a host-only
+HTTP-only cookie at `/` with `SameSite=Lax`, `Secure` on HTTPS and a one-year
+lifetime. Opting back in deletes it. A redirect checks the resulting cookie;
+the page offers a retry if the choice did not persist.
+
+Before live activation:
+
+1. Confirm the operator, privacy contact, lawful basis for default counting,
+   Umami processing terms and retention. Complete the Dutch notice with
+   those details, rights and complaint options, and obtain owner approval.
+2. Keep the public Host and forward HTTPS from the trusted proxy. Restrict
+   outbound collector access to `https://gateway.umami.is/api/send`. The
+   current production network policy blocks that connection.
+3. Check the [intercepted production build test](tests/pageviews.spec.ts).
+   After an approved release, verify real pageview delivery in Umami and
+   confirm opt-out. Unset the runtime switch to stop reporting.
+
+See [decision 0014](decisions/accepted/0014-server-side-pageviews.md).
 
 ## Docker image
 

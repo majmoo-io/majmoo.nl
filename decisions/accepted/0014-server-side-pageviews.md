@@ -2,7 +2,8 @@
 
 Created by: GPT-6.3 Astra Fast
 Date: 2026-12-21
-Context: [Current Umami integration](accepted/0012-use-umami-cloud.md), [Privacy and pageviews design](../docs/superpowers/specs/2026-12-21-site-pageviews-design.md), [Umami server-side reporting](https://docs.umami.is/docs/guides/send-server-side-events)
+Supersedes: [0012: Use Umami Cloud for pageview analytics](../superseded/0012-use-umami-cloud.md)
+Context: [Privacy and pageviews design](../../docs/superpowers/specs/2026-12-21-site-pageviews-design.md), [Umami server-side reporting](https://docs.umami.is/docs/guides/send-server-side-events)
 
 ## Context
 
@@ -19,4 +20,6 @@ Report successful public page loads from the server to the existing Umami proper
 
 ## Consequences
 
-Umami receives a path and observes when the server reports a view. Only pageview statistics are meaningful. A browser can decline future counting with a preference cookie. Each new public page inherits counting; future private or sensitive routes need explicit protection. No change to the live switch follows from proposing this decision.
+Umami receives a path and observes the server's connection and report time. Pageview totals are approximate. Visitor, session, location and device statistics cannot describe the audience. A visitor can decline future counting with a first-party preference cookie. Each new public page inherits counting; private or sensitive routes need explicit protection.
+
+The owner approved building and testing this design locally. Live collection requires the [activation checks](../../README.md#pageviews-and-privacy), including a complete notice and restricted network access to the gateway.

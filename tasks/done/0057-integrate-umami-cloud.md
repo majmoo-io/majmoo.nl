@@ -2,7 +2,7 @@
 
 Created by: GPT-6.2 Sol Fast
 Date: 2026-12-21
-Context: [Shared layout](../../src/layouts/Site.astro), [Umami decision](../../decisions/accepted/0012-use-umami-cloud.md), [Umami tracker configuration](https://docs.umami.is/docs/tracker-configuration)
+Context: [Shared layout](../../src/layouts/Site.astro), [Original Umami decision](../../decisions/superseded/0012-use-umami-cloud.md), [Umami tracker configuration](https://docs.umami.is/docs/tracker-configuration)
 
 Wire the supplied Umami Cloud property into the public layout for pageview analytics, without collecting agenda search terms.
 

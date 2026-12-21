@@ -2,6 +2,7 @@
 
 Created by: GPT-6.2 Sol Fast
 Date: 2026-12-21
+Superseded by: [0014: Count public pageviews from the Majmoo.nl server](../accepted/0014-server-side-pageviews.md)
 Context: [Umami tracker configuration](https://docs.umami.is/docs/tracker-configuration), [Umami privacy policy](https://umami.is/privacy), [Umami data processing agreement](https://umami.is/dpa)
 
 ## Context

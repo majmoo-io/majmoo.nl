@@ -42,6 +42,6 @@ Replace the browser script with [server-side pageviews](https://docs.umami.is/do
 
 ## Before release
 
-Keep the production switch off until the owner confirms the notice, operator and contact, retention, processing arrangements and basis for default counting with an easy objection. Include accurate information on these points, rights and complaints on the page. Record the change to [decision 0012](../../../decisions/accepted/0012-use-umami-cloud.md) before activation.
+Keep the production switch off until the owner confirms the notice, operator and contact, retention, processing arrangements and basis for default counting with an easy objection. Include accurate information on these points, rights and complaints on the page. [Decision 0014](../../../decisions/accepted/0014-server-side-pageviews.md) supersedes [decision 0012](../../../decisions/superseded/0012-use-umami-cloud.md).
 
 Verify the shared rule on the homepage, archive, a lecture and a new page. Check aliases, filters, disabled mode, opt-out and reversal, blocked cookies, keyboard access, mobile and desktop, and reporting failures. Inspect intercepted outbound requests with synthetic data. Never send test visits to the live property.
