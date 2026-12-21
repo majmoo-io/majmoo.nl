@@ -16,7 +16,7 @@ afterEach(() => {
 
 async function visit(path: string, options: {
   method?: string; headers?: Record<string, string>; status?: number; type?: string;
-  optedOut?: boolean; canonical?: string | false; route?: string;
+  optedOut?: boolean; canonical?: string | false; route?: string; rewrite?: string;
 } = {}) {
   const url = new URL(path, 'https://majmoo.nl');
   const request = new Request(url, {
@@ -35,6 +35,9 @@ async function visit(path: string, options: {
   });
   expect(await onRequest(context, async () => {
     Object.assign(context.locals, { pageviewPath: options.canonical });
+    if (options.rewrite) {
+      expect(await onRequest({ ...context, routePattern: options.rewrite }, async () => response)).toBe(response);
+    }
     return response;
   })).toBe(response);
 }
@@ -68,6 +71,26 @@ it('counts a new dynamic route without copying arbitrary path segments', async (
   expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).payload.url).toBe('/nieuw/[slug]');
 });
 
+it('distinguishes public organisers from excluded routes with the same prefix', async () => {
+  const route = '/[org]/[slug]/[...date]';
+  for (const org of ['og', 'private']) {
+    const canonical = `/${org}/les`;
+    await visit(canonical, { route, canonical });
+    await visit('/partner/les', { route, canonical });
+    await visit('/partner/les/2000-01-03', { route, canonical: `${canonical}/2000-01-03` });
+    await visit(canonical, { route: `/${org}/[slug]`, canonical: '/nieuw' });
+  }
+  expect(send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).payload.url)).toEqual([
+    '/og/les', '/og/les', '/og/les/2000-01-03', '/private/les', '/private/les', '/private/les/2000-01-03',
+  ]);
+});
+
+it('counts only the final public destination when Astro reruns middleware for a rewrite', async () => {
+  await visit('/verwijzing', { rewrite: '/nieuw' });
+  await visit('/leden', { rewrite: '/private/[account]' });
+  expect(send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).payload.url)).toEqual(['/nieuw']);
+});
+
 it('requires the runtime switch, production origin and actual production host', async () => {
   await visit('/', { headers: { host: 'preview.test', 'x-forwarded-host': 'majmoo.nl' } });
   vi.stubEnv('SITE_ORIGIN', 'https://preview.test');
@@ -94,7 +117,10 @@ it('skips objections, private pages, non-page requests, redirects and errors', a
 });
 
 it('excludes preview agents, crawlers, subresources and speculative navigations', async () => {
-  for (const agent of ['Googlebot', 'bingbot', 'facebookexternalhit', 'WhatsApp/2.0', 'Twitterbot', 'Slackbot', 'LinkedInBot']) {
+  for (const agent of [
+    'Googlebot', 'GoogleOther', 'Google-InspectionTool/1.0', 'bingbot', 'facebookexternalhit',
+    'WhatsApp/2.0', 'Twitterbot', 'Slackbot', 'LinkedInBot',
+  ]) {
     await visit('/', { headers: { 'user-agent': agent } });
   }
   for (const header of ['purpose', 'sec-purpose', 'x-moz']) {

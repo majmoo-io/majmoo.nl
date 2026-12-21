@@ -4,7 +4,7 @@ export const optOutCookie = 'majmoo_opt_out';
 const hostname = 'majmoo.nl';
 const website = '6933ccde-a712-48c4-905c-137de5950f42';
 const nonPage = /^\/(?:api|private|flyers|og|_astro)(?:\/|$)|\.ics$/i;
-const automated = /bot\b|crawler|spider|preview|facebookexternalhit|whatsapp|slackbot|linkedinbot|discordbot|telegrambot|fetcher|monitor|uptime/i;
+const automated = /bot\b|crawler|spider|preview|facebookexternalhit|whatsapp|slackbot|linkedinbot|discordbot|telegrambot|googleother|google-inspectiontool|fetcher|monitor|uptime/i;
 let pending = 0;
 
 export function reportingEnabled(request: Request) {
@@ -22,15 +22,18 @@ function isNavigation(headers: Headers) {
 
 export function reportPageview(context: APIContext, response: Response) {
   const { request, locals, routePattern } = context;
+  // Astro.rewrite runs middleware again with shared locals. The destination finishes first.
+  if (locals.pageviewHandled) return;
+  locals.pageviewHandled = true;
   if (request.method !== 'GET' || response.status !== 200 || pending >= 16 ||
       !reportingEnabled(request) || !/^text\/html(?:;|$)/i.test(response.headers.get('content-type') ?? '') ||
       context.cookies.get(optOutCookie)?.value === '1' || !isNavigation(request.headers)) return;
 
-  // Route patterns keep unreviewed dynamic values out of the default report.
+  // A published organiser can be named "og" or "private". Classify the matched route.
+  if (nonPage.test(routePattern)) return;
   const path = locals.pageviewPath ?? routePattern;
-  if (!path || !path.startsWith('/') || path.startsWith('//') || nonPage.test(routePattern)) return;
-  const url = path.split(/[?#]/, 1)[0];
-  if (!nonPage.test(url)) void send(url);
+  if (!path || !path.startsWith('/') || path.startsWith('//')) return;
+  void send(path.split(/[?#]/, 1)[0]);
 }
 
 async function send(url: string) {
