@@ -56,7 +56,8 @@ test('lectures keep one accessible Privacy link after the article', async ({ req
 test('keyboard users can opt out in advance, reload, and undo it without JavaScript', async ({ page, context }) => {
   const response = await page.goto('/privacy');
   expect(response?.status()).toBe(200);
-  expect(response?.headers()['cache-control']).toBe('no-store');
+  expect(response?.headers()['cache-control']).toBe('no-store, no-transform');
+  await expect(page.getByRole('link', { name: 'info@majmoo.nl' })).toHaveAttribute('href', 'mailto:info@majmoo.nl');
   await expect(page.getByText('We tellen op dit moment geen paginaweergaven.')).toBeVisible();
   const optOut = page.getByRole('button', { name: 'Niet meer meetellen' });
   const optIn = page.getByRole('button', { name: 'Weer meetellen' });

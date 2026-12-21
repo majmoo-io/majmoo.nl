@@ -7,7 +7,6 @@ import { optOutCookie, reportingEnabled } from '@/server/pageviews';
 
 const { request, cookies } = Astro;
 const noStore = { 'Cache-Control': 'no-store' };
-Astro.response.headers.set('Cache-Control', 'no-store');
 
 if (request.method === 'POST') {
   const origin = request.headers.get('origin');
@@ -44,6 +43,8 @@ if (request.method === 'POST') {
   });
 }
 
+// Cloudflare otherwise replaces the contact address with a JavaScript-only link.
+Astro.response.headers.set('Cache-Control', 'no-store, no-transform');
 const enabled = reportingEnabled(request);
 const optedOut = cookies.get(optOutCookie)?.value === '1';
 const requested = Astro.url.searchParams.get('keuze');
