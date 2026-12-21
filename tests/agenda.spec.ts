@@ -55,6 +55,7 @@ test('immediately readable', async ({ request, page }) => {
 
   const response = await page.goto(listing.url);
   await expect(page).toHaveTitle(title + ' · Majmoo.nl');
+  await expect(page.getByRole('navigation', { name: 'Volg Majmoo.nl' })).toHaveCount(0);
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', `https://majmoo.nl${new URL(listing.url).pathname}`);
   const legacy = await request.get(`/agenda/${listing.slug}`, { maxRedirects: 0 });
   expect(legacy.headers().location).toBe(new URL(listing.url).pathname);
@@ -315,8 +316,15 @@ test('browse by period, search and city', async ({ request, page }) => {
 
   const response = await page.goto('/');
   expect(response?.headers()['cache-control']).toBe('no-store');
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Majmoo.nl' })).toBeFocused();
+  for (const name of [
+    'Majmoo.nl',
+    'Volg Majmoo.nl op X',
+    'Volg Majmoo.nl op Instagram',
+    'Volg het WhatsApp-kanaal van Majmoo.nl',
+  ]) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Abonneren' })).toBeFocused();
   await page.keyboard.press('Tab');

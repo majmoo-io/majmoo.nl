@@ -3,6 +3,7 @@ import { dutchZone, formatDay } from '@/catalog/schedule';
 import AgendaFilters from '@/components/AgendaFilters';
 import CalendarSubscription from '@/components/CalendarSubscription.astro';
 import EventRow from '@/components/EventRow.astro';
+import SocialLinks from '@/components/SocialLinks.astro';
 import Wordmark from '@/components/Wordmark.astro';
 import Site from '@/layouts/Site.astro';
 import { agendaPath } from '@/lib/agenda-path';
@@ -30,6 +31,7 @@ const filtered = params.get('q') || params.get('stad') || language;
         <img src="/brand/moonrise.svg" alt="" fetchpriority="high" />
         <p>Islamitische lessen<br />en lezingen</p>
       </div>
+      <SocialLinks />
     </div>
     <div class="program">
       <AgendaFilters {past} {params} {cities} {languages} {language} />

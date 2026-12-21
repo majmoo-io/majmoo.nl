@@ -163,6 +163,36 @@ button, select {
   line-height: 1.12;
 }
 
+.follow, .follow > span {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.follow { margin-top: 14px }
+
+.follow > span {
+  flex: 1;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 570;
+}
+
+.follow a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  scroll-margin-block: 8px;
+  border-radius: var(--radius-md);
+  color: #d4dad2;
+}
+
+.follow a:is(:hover, :focus-visible) {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .event > svg {
     transition: transform .23s ease, color .2s ease;
@@ -360,7 +390,7 @@ button, select {
   letter-spacing: .025em;
 }
 
-.day h2::after, .detail h2::after {
+.day h2::after, .detail h2::after, .follow > span::after {
   content: "";
   height: 1px;
   flex: 1;
@@ -512,6 +542,10 @@ button, select {
   }
 }
 
+@media (max-height: 685px) {
+  .night-cover:has(.follow) { position: static }
+}
+
 @media (max-width: 900px) {
   .split {
     display: block;
@@ -541,6 +575,8 @@ button, select {
   }
 
   .program { padding-top: 27px }
+  .follow { margin-top: 8px }
+  .night-cover:has(.follow) + .program { padding-top: 14px }
   .agenda-heading h1 { font-size: 40px }
   .agenda-tools { margin-top: 18px }
   .detail { padding-top: 0 }
@@ -581,6 +617,11 @@ button, select {
   .event p, .timing span, .day h2 { font-size: 12px }
   .event > svg { width: 18px }
   .back { font-size: 13px }
+}
+
+@media (max-width: 430px) {
+  .follow, .follow > span { gap: 12px }
+  .follow > span { font-size: 13px }
 }
 
 @media (max-width: 365px) {

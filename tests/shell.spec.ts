@@ -7,6 +7,45 @@ test('Dutch site identity', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
 });
 
+test.describe('Volg ons without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('both agenda periods link directly to the three Majmoo.nl channels below the artwork', async ({ page }) => {
+    const nav = page.getByRole('navigation', { name: 'Volg Majmoo.nl' });
+    const links = nav.getByRole('link');
+    const urls = [
+      'https://x.com/majmoo_nl',
+      'https://www.instagram.com/majmoo_nl/',
+      'https://whatsapp.com/channel/0029VbFH6Vl5kg6xIfcOWR1Q',
+    ];
+
+    for (const path of ['/?q=geen-resultaat-0058', '/afgelopen']) {
+      await page.goto(path);
+      await expect(nav.getByText('Volg ons', { exact: true })).toBeVisible();
+      await expect(links).toHaveCount(urls.length);
+      for (const [i, url] of urls.entries()) {
+        await expect(links.nth(i)).toHaveAttribute('href', url);
+      }
+
+      for (const [width, height] of [[320, 568], [1280, 600]]) {
+        await page.setViewportSize({ width, height });
+        await page.getByRole('link', { name: 'Majmoo.nl', exact: true }).press('Tab');
+        await expect(links.first()).toBeFocused();
+        await expect(nav).toBeInViewport({ ratio: 1 });
+        const art = (await page.locator('.landscape').boundingBox())!;
+        const row = (await nav.boundingBox())!;
+        expect(row.y).toBeGreaterThanOrEqual(art.y + art.height);
+        expect(row.y + row.height + 5).toBeLessThanOrEqual(height);
+        for (const link of await links.all()) {
+          await expect(link).toBeInViewport({ ratio: 1 });
+          const box = (await link.boundingBox())!;
+          expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        }
+      }
+    }
+  });
+});
+
 test('public pages declare a favicon and serve both icon formats', async ({ page, request }) => {
   for (const path of ['/', '/afgelopen']) {
     await page.goto(path);

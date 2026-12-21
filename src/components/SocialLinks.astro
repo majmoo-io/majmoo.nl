@@ -1,0 +1,29 @@
+---
+import Instagram from '@/icons/instagram.svg';
+import WhatsApp from '@/icons/whatsapp.svg';
+import X from '@/icons/x.svg';
+
+const channels = [
+  { label: 'Volg Majmoo.nl op X', href: 'https://x.com/majmoo_nl', Icon: X, size: 18 },
+  { label: 'Volg Majmoo.nl op Instagram', href: 'https://www.instagram.com/majmoo_nl/', Icon: Instagram, size: 20 },
+  {
+    label: 'Volg het WhatsApp-kanaal van Majmoo.nl',
+    href: 'https://whatsapp.com/channel/0029VbFH6Vl5kg6xIfcOWR1Q',
+    Icon: WhatsApp,
+    size: 21,
+  },
+].filter(channel => channel.href.trim());
+---
+
+{channels.length > 0 && (
+  <nav class="follow" aria-label="Volg Majmoo.nl">
+    <span>Volg ons</span>
+    <div class="flex -mr-[11px] gap-1.5 max-[430px]:gap-0">
+      {channels.map(({ label, href, Icon, size }) => (
+        <a href={href} aria-label={label} title={label}>
+          <Icon width={size} height={size} aria-hidden="true" />
+        </a>
+      ))}
+    </div>
+  </nav>
+)}

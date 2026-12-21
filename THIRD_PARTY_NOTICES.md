@@ -18,6 +18,13 @@ from `@fontsource/noto-sans-arabic`. Copyright 2022 The Noto Project Authors
 (https://github.com/notofonts/arabic). Both packages include their SIL Open
 Font License 1.1 in `LICENSE`.
 
+## Social icons
+
+The [X, Instagram and WhatsApp SVG paths](src/icons/) come from
+[Simple Icons 13.21.0](https://github.com/simple-icons/simple-icons/tree/13.21.0/icons).
+The collection is distributed under [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/13.21.0/LICENSE.md).
+The respective owners retain rights to their brand marks.
+
 ## shadcn/ui
 
 The [button](src/components/ui/button.tsx), [input](src/components/ui/input.tsx)
