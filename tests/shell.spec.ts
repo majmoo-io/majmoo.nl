@@ -30,8 +30,6 @@ test.describe('Volg ons without JavaScript', () => {
       for (const [width, height] of [[320, 568], [1280, 600]]) {
         await page.setViewportSize({ width, height });
         await page.getByRole('link', { name: 'Majmoo.nl', exact: true }).press('Tab');
-        await expect(page.getByRole('link', { name: 'Privacy' })).toBeFocused();
-        await page.keyboard.press('Tab');
         await expect(links.first()).toBeFocused();
         await expect(nav).toBeInViewport({ ratio: 1 });
         const art = (await page.locator('.landscape').boundingBox())!;

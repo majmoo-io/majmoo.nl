@@ -89,13 +89,23 @@ button, select {
 }
 
 /* Resonance Split */
+.split, .detail, .privacy-footer {
+  width: min(700px, 100% - 56px);
+  margin-inline: auto;
+}
+
+@media (width > 1120px) {
+  .split, .split + .privacy-footer { width: min(1290px, 100% - 128px) }
+}
+
+@media (900px < width <= 1120px) {
+  .split, .split + .privacy-footer { width: calc(100% - 80px) }
+}
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
   gap: clamp(42px, 6vw, 94px);
-  width: min(1290px, 100% - 128px);
-  margin-inline: auto;
-  padding-bottom: 72px;
 }
 
 .night-cover {
@@ -124,6 +134,11 @@ button, select {
 .masthead img {
   width: 42px;
   height: 42px;
+}
+
+.privacy-footer {
+  border-top: 1px solid var(--border);
+  padding-block: 8px 24px;
 }
 
 .privacy-link {
@@ -464,16 +479,6 @@ button, select {
 }
 
 /* Event reader */
-.detail, .privacy-footer {
-  width: min(700px, 100% - 56px);
-  margin-inline: auto;
-}
-
-.privacy-footer {
-  border-top: 1px solid var(--border);
-  padding-block: 8px 24px;
-}
-
 .privacy-choice { scroll-margin-top: 24px }
 
 .privacy-choice button {
@@ -571,7 +576,6 @@ button, select {
   .split {
     grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
     gap: 42px;
-    width: calc(100% - 80px);
   }
 
   .event {
@@ -585,10 +589,7 @@ button, select {
 }
 
 @media (max-width: 900px) {
-  .split {
-    display: block;
-    width: min(700px, 100% - 56px);
-  }
+  .split { display: block }
 
   .night-cover {
     position: static;
@@ -622,7 +623,7 @@ button, select {
 
 @media (max-width: 700px) {
   .split, .detail, .privacy-footer { width: calc(100% - 38px) }
-  .split, .detail { padding-bottom: 42px }
+  .detail { padding-bottom: 42px }
 
   .masthead { min-height: 76px }
   .masthead > a:first-child { font-size: 25px; gap: 9px }

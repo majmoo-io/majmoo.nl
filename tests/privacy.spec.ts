@@ -5,16 +5,22 @@ import { createEvent } from './agent';
 
 test.use({ javaScriptEnabled: false });
 
-test('both empty agendas and lectures have one accessible privacy link', async ({ request, page }) => {
+test('both empty agendas and lectures have one accessible privacy link in the footer', async ({ request, page }) => {
   const lecture = await createEvent(request, { date: '2099-01-02' });
   for (const path of ['/?q=empty-0061', '/afgelopen?q=empty-0061', lecture.url]) {
     await page.goto(path);
     const link = page.getByRole('link', { name: 'Privacy', exact: true });
     await expect(link).toHaveCount(1);
     await expect(link).toHaveAttribute('href', '/privacy');
-    await expect(page.locator(path === lecture.url ? 'footer a' : '.masthead a').last()).toHaveText('Privacy');
+    const footer = page.getByRole('contentinfo');
+    await expect(footer.getByRole('link', { name: 'Privacy' })).toBeVisible();
     for (const width of [320, 390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
+      const main = (await page.getByRole('main').boundingBox())!;
+      const bottom = (await footer.boundingBox())!;
+      expect(bottom.y).toBeGreaterThanOrEqual(main.y + main.height);
+      expect(bottom.x).toBeCloseTo(main.x);
+      expect(bottom.width).toBeCloseTo(main.width);
       const box = (await link.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
