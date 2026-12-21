@@ -102,7 +102,7 @@ test('the built site counts public loads on the server and respects the browser 
     expect(JSON.stringify(reports)).not.toMatch(/synthetic-search|fragment|192\.0\.2\.1|majmoo_opt_out|Mozilla/i);
     for (const report of reports) {
       expect(report.endpoint).toBe('https://gateway.umami.is/api/send');
-      expect(report.headers).toEqual({ 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0' });
+      expect(report.headers).toEqual({ 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0 (pageviews; majmoo.nl)' });
     }
   } finally {
     proxy.close();

@@ -50,7 +50,7 @@ it('counts public loads once with only the site and public path, including alias
     expect(endpoint).toBe('https://gateway.umami.is/api/send');
     expect(init).toEqual({
       method: 'POST', redirect: 'error', signal: expect.any(AbortSignal),
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0' },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0 (pageviews; majmoo.nl)' },
       body: expect.any(String),
     });
     const body = JSON.parse(String(init?.body));

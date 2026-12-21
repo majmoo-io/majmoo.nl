@@ -38,7 +38,8 @@ async function send(url: string) {
   try {
     const response = await fetch('https://gateway.umami.is/api/send', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0' },
+      // Umami's collector classifies a bare product/version as automated traffic.
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Majmoo/1.0 (pageviews; majmoo.nl)' },
       body: JSON.stringify({ type: 'event', payload: { hostname, website, url } }),
       redirect: 'error',
       signal: AbortSignal.timeout(2000),
