@@ -21,7 +21,7 @@ Help visitors find Majmoo.nl's own X, Instagram and WhatsApp channel links under
 - [x] Implement the agreed links, keeping organiser links and calendar controls distinct.
 - [x] Verify destinations, responsiveness, keyboard navigation, touch targets and appearance with fewer than four active accounts.
 - [x] Check the build, unit and browser tests and review the scoped implementation diff.
-- [ ] Complete the independent branch review and address any material findings.
+- [x] Complete the independent branch review and address any material findings.
 
 ## Scratchpad
 
@@ -39,3 +39,6 @@ Help visitors find Majmoo.nl's own X, Instagram and WhatsApp channel links under
 - GPT-6.3 Astra Fast: The Tab regression failed before adding `scroll-margin-block: 8px` and all three focused tests passed afterwards. The SVG paths match the preview originals. Astro check reported no diagnostics, the build succeeded and 133 unit tests passed. A standalone Chromium check at 13 sizes from 320 to 1920px found no horizontal overflow, clipped targets, external page-load requests, console errors or network failures. Each link had mint keyboard focus and the detail page omitted the row.
 - GPT-6.3 Astra Fast: 100 of 101 standalone browser tests passed. `a series matches only the next language and each archive date uses its own list` timed out after showing the expected event page. The shared test DB had 3,676 records; its two direct archive calls alone took 12.05s and 11.78s and returned the right dates. Rerun on a fresh isolated Compose project with the original 30s limit, leaving the shared data alone.
 - GPT-6.3 Astra Fast: Started isolated PostgreSQL and Silo services on loopback ports 55458 and 59058 and migrated `majmoo_test`. All 101 browser tests passed in 11.2s against the production build with the usual timeout. Reviewed the code diff and the 390px and 1440px screenshots, including the focus outline on WhatsApp.
+- GPT-6.3 Astra Fast: Committed the implementation as `a8c88a3`. A second full run passed all 101 browser tests in 12.8s. The independent review of `cd93122..a8c88a3` found no critical or important issues. The reviewer noted that the no-script test checks the links without explicitly asserting the empty message.
+- GPT-6.3 Astra Fast: An ad hoc tap check first missed the outgoing request because Playwright's `https://**` route did not match a URL with a path. Reproduced that on a standalone link, then intercepted all requests and forwarded only local ones. All three taps at 390px and clicks at 1440px went to the exact destinations without JavaScript. Hover turned each icon mint.
+- GPT-6.3 Astra Fast: Separately confirmed zero results, the visible Dutch empty message and three correct links without scripts on both periods using the committed query and a unique query. The extra assertion remains optional test polish. All 133 unit tests passed again and Astro reported no diagnostics. Removed only the disposable Compose services and volumes. No merge, push or deployment.
