@@ -186,7 +186,7 @@ export function createSeries(rule: Rule, details: Details, now: Date): Series {
 }
 
 // Merge moves by actual date with the regular stream. Never walk to infinity:
-// callers stop at a requested day, the last started lesson or four upcoming ones.
+// callers stop at a requested day or after finding the occurrences they need.
 function* generate(series: Series, details: Details, from: string, through: string, skipped: string[]) {
   if (series.stopped) return;
   const { rule } = series;
@@ -261,6 +261,20 @@ export function occurrences(series: Series, details: Details, now: Date, past: b
     if (result.length >= 4) break;
   }
   return result.slice(0, 4);
+}
+
+export function* upcomingStarts(series: Series, details: Details, now: Date) {
+  const ms = now.getTime();
+  for (const item of generate(series, details, localDate(ms, details).toString(), '9999-12-31', [])) {
+    if (item.sortAt > ms) yield item;
+  }
+}
+
+export function firstBeyondLimit(previous: Series, details: Details, rule: Rule) {
+  const end = lastDate(rule, details.date);
+  if (!end || end === '9999-12-31') return;
+  const from = plain(end).add({ days: 1 }).toString();
+  return generate(previous, details, from, '9999-12-31', []).next().value;
 }
 
 export function subscriptionOccurrences(series: Series, details: Details, now: Date): Occurrence[] {

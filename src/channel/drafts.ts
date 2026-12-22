@@ -1,6 +1,9 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { isDeepStrictEqual } from 'node:util';
-import { occurrence, occurrences, onDate, type Details, type Rule, type Series } from '../catalog/recurrence.ts';
+import { onlineOnly } from '../catalog/location.ts';
+import {
+  firstBeyondLimit, occurrence, occurrences, onDate, seriesInfo, upcomingStarts, type Details, type Rule, type Series,
+} from '../catalog/recurrence.ts';
 import { bounds, dutchZone, formatDay } from '../catalog/schedule.ts';
 import { announcement, cancellation, changeText, display, line, message } from './copy.ts';
 
@@ -10,7 +13,7 @@ export type Listing = {
 };
 
 type Snapshot = {
-  details: Details; speakerIds: string[]; rule?: Rule; confirmedFrom?: string; closed?: 'cancelled' | 'stopped';
+  details: Details; speakerIds: string[]; rule?: Rule; closed?: 'cancelled' | 'stopped';
 };
 type Values = Record<string, string>;
 export type History = { shared?: Snapshot; dismissed?: Values; skipped?: Values };
@@ -45,7 +48,6 @@ function snapshot(item: Listing, now: Date): Snapshot {
   }
   return {
     details: { ...d, organisers: [] }, speakerIds: item.speakerIds,
-    confirmedFrom: item.series?.confirmedFrom,
     rule: rule && { ...rule, exceptions: [...exceptions.values()] },
     closed: item.cancelled ? 'cancelled' : item.series?.stopped ? 'stopped' : undefined,
   };
@@ -62,17 +64,32 @@ const exceptionMap = (s: Snapshot) => new Map(s.rule?.exceptions?.map(e => [e.da
 const localDay = (ms: number) => Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(dutchZone).toPlainDate();
 const endDay = (d: Details) => display(d).endDate ?? display(d).date;
 const subject = (d: Details) => `${d.kind.toLowerCase()} van ${formatDay(display(d).date).toLowerCase()}`;
-const limit = (rule: Rule) => rule.until ? `tot en met ${formatDay(rule.until).toLowerCase()} ${rule.until.slice(0, 4)}`
-  : rule.weeks ? `${rule.weeks} weken` : 'zonder vaste einddatum';
-const breaks = (rule: Rule, today: string) => rule.breaks?.filter(b => b.to >= today)
-  .map(b => `${formatDay(b.from)} t/m ${formatDay(b.to)} ${b.to.slice(0, 4)}`).sort().join(', ') ?? '';
+
+function boundary(s: Snapshot, date: string) {
+  const override = s.rule?.exceptions?.find(e => !('cancelled' in e) && (e.moveTo ?? e.date) === date);
+  return display(scheduled(s, date, override)).date;
+}
+
+function limit(s: Snapshot) {
+  const { weeks, until } = s.rule!;
+  if (!until) return weeks ? `${weeks} weken` : 'zonder vaste einddatum';
+  const date = boundary(s, until);
+  return `tot en met ${formatDay(date).toLowerCase()} ${date.slice(0, 4)}`;
+}
+
+function breaks(s: Snapshot, today: string) {
+  return (s.rule?.breaks ?? []).map(b => ({ from: boundary(s, b.from), to: boundary(s, b.to) }))
+    .filter(b => b.to >= today)
+    .map(b => `${b.from === b.to ? '' : formatDay(b.from) + ' t/m '}${formatDay(b.to)} ${b.to.slice(0, 4)}`)
+    .sort().join(', ');
+}
 
 function facts(s: Snapshot) {
   const values: Values = {};
   for (const key of keys) values[key] = signature(key, s.details, s.speakerIds);
   if (s.closed) values.closed = s.closed;
   if (s.rule) {
-    values.limit = limit(s.rule);
+    values.limit = JSON.stringify([s.rule.until, s.rule.weeks]);
     values.breaks = JSON.stringify(s.rule.breaks?.map(b => [b.from, b.to]).sort() ?? []);
     for (const [date, e] of exceptionMap(s)) {
       if ('cancelled' in e) values[`${date}/cancelled`] = 'true';
@@ -104,15 +121,19 @@ function scheduled(s: Snapshot, date: string, e?: Exception) {
   return occurrence(s.details, date, e && !('cancelled' in e) ? e : undefined);
 }
 
-function savedSeries(s: Snapshot): Series {
-  return { rule: s.rule!, publishedAt: 0, confirmedFrom: s.confirmedFrom ?? s.details.date, history: [] };
+function savedSeries(s: Snapshot, current: Series): Series {
+  // Reconfirmation extends eligibility without changing the last announced schedule.
+  return { rule: { ...s.rule!, confirmEveryMonths: current.rule.confirmEveryMonths },
+    publishedAt: current.publishedAt, confirmedFrom: current.confirmedFrom, history: [] };
 }
 
 function closedDraft(item: Listing, current: Snapshot, last: Snapshot, now: Date) {
   const stopped = current.closed === 'stopped';
   const at = stopped ? item.series?.settledAt ?? item.revisedAt : item.revisedAt;
-  const next = last.rule ? occurrences(savedSeries(last), last.details, new Date(at), false)
-    .find(o => !stopped || o.sortAt > at) : last.details;
+  const saved = last.rule && savedSeries(last, item.series!);
+  const next = !saved ? last.details : stopped ? upcomingStarts(saved, last.details, new Date(at)).next().value
+    : occurrences(saved, last.details, new Date(at), false)[0];
+  if (!next && saved && seriesInfo(saved, last.details, new Date(at)).seriesStatus === 'ended') return;
   const until = next ? endDay(next) : localDay(at).add({ days: 7 }).toString();
   if (localDay(now.getTime()).toString() > until) return;
   const body = last.rule ? stopped ? 'De lessenreeks is gestopt.' : 'De resterende lessen gaan niet door.'
@@ -126,7 +147,7 @@ function changesForDate(date: string, old: Snapshot, item: Listing, from: Except
   const prefix = `${date}/`;
   const cancelled = to && 'cancelled' in to;
   const restored = from && 'cancelled' in from;
-  const original = onDate(savedSeries(old), old.details, from && 'moveTo' in from && from.moveTo || date);
+  const original = onDate(savedSeries(old, item.series!), old.details, from && 'moveTo' in from && from.moveTo || date);
   if (cancelled) {
     if (changes[prefix + 'cancelled'] && original?.originalDate === date &&
       endDay(original) >= localDay(now.getTime()).toString()) return cancellation(original);
@@ -134,14 +155,55 @@ function changesForDate(date: string, old: Snapshot, item: Listing, from: Except
   }
   const after = onDate(item.series!, item.details, to?.moveTo ?? date);
   if (!after || after.originalDate !== date || after.expiresAt <= now.getTime()) return;
-  if (restored && changes[prefix + 'cancelled']) {
-    return `De ${subject(after)} gaat toch door.\n${announcement(after).body}`;
-  }
   const before = original ?? scheduled(old, date, from);
   const details = keys.filter(k => changes[prefix + k] &&
     signature(k, before, []) !== signature(k, after, [])).map(k => changeText(k, before, after, subject(before)));
+  if (restored && changes[prefix + 'cancelled']) {
+    return [`De ${subject(after)} gaat toch door.`, ...details].join('\n');
+  }
   if (!details.length) return;
   return `Voor de ${subject(before)}:\n${details.join('\n')}`;
+}
+
+function seriesChanges(series: Series, last: Snapshot, current: Snapshot, changes: Values, now: Date) {
+  const pending = new Set(keys.filter(field => changes[field]));
+  const dated = new Set<Field>();
+  const lines: string[] = [];
+  if (!pending.size) return lines;
+  const prior = exceptionMap(last), latest = exceptionMap(current);
+  for (const lesson of upcomingStarts(series, current.details, now)) {
+    const date = lesson.originalDate;
+    const from = prior.get(date), to = latest.get(date);
+    const before = scheduled(last, date, from);
+    const regular: string[] = [], specific: string[] = [];
+    for (const field of pending) {
+      if (changes[`${date}/${field}`]) continue;
+      if (signature(field, before, last.speakerIds) === signature(field, lesson, current.speakerIds)) continue;
+      const text = changeText(field, before, lesson, lesson.kind.toLowerCase());
+      const overridden = fields[field].some(k => {
+        const prop = k === 'date' ? 'moveTo' : k;
+        return (to && prop in to) || (from && prop in from);
+      });
+      if (overridden) {
+        if (to && fields[field].every(k => (k === 'date' ? 'moveTo' : k) in to ||
+          last.details[k] === current.details[k])) continue;
+        specific.push(text);
+        dated.add(field);
+      } else {
+        regular.push(text);
+        pending.delete(field);
+      }
+    }
+    if (specific.length) lines.push(`${dayLabel(lesson)}:\n${specific.join('\n')}`);
+    if (regular.length) {
+      const scope = latest.size ? 'Voor de reguliere lessen vanaf' : 'Vanaf';
+      lines.push(`${scope} ${dayLabel(lesson).toLowerCase()}:\n${regular.join('\n')}`);
+    }
+    // The first regular lesson covers all remaining defaults, even for an open series.
+    if (!pending.size || (!from && !to)) break;
+  }
+  for (const field of pending) if (!dated.has(field)) delete changes[field];
+  return lines;
 }
 
 export function prepare(item: Listing, history: History, now: Date): Draft | undefined {
@@ -184,24 +246,25 @@ export function prepare(item: Listing, history: History, now: Date): Draft | und
         if (e && 'cancelled' in e) red = true;
       } else for (const key of Object.keys(changes)) if (key.startsWith(date + '/')) delete changes[key];
     }
-    if (changes.limit) lines.push(`De lessenreeks loopt nu ${limit(current.rule)}.`);
-    const periods = breaks(current.rule, today);
-    if (changes.breaks && periods !== breaks(last.rule, today)) {
-      lines.push(periods ? `Geen les: ${periods}.` : 'De lespauze vervalt.');
+    if (changes.limit) {
+      const removed = firstBeyondLimit(savedSeries(last, item.series!), last.details, current.rule);
+      if (next || (removed && endDay(removed) >= today)) lines.push(`De lessenreeks loopt nu ${limit(current)}.`);
+      else delete changes.limit;
     }
-  }
-  if (next) {
+    if (changes.breaks) {
+      const periods = breaks(current, today);
+      if (periods !== breaks(last, today)) lines.push(periods ? `Geen les: ${periods}.` : 'De lespauze vervalt.');
+      else delete changes.breaks;
+    }
+    lines.push(...seriesChanges(item.series!, last, current, changes, now));
+  } else if (next) {
     for (const field of keys) {
-      if (!changes[field]) continue;
-      if (field === 'time' && current.rule) {
-        const date = 'originalDate' in next ? String(next.originalDate) : next.date;
-        lines.push(changeText(field, scheduled(last, date), scheduled(current, date), 'lessenreeks'));
-      } else lines.push(changeText(field, before, after, current.rule ? 'lessenreeks' : subject(before)));
+      if (changes[field]) lines.push(changeText(field, before, after, subject(before)));
     }
   }
   if (!lines.length) return;
   if (!current.rule && !changes.time && !history.skipped?.time) lines.unshift(dayLabel(after));
-  if (!current.rule && !changes.venue && !history.skipped?.venue && after.city) lines.push(line(after.city));
+  if (!current.rule && !onlineOnly(after) && !changes.venue && !history.skipped?.venue && after.city) lines.push(line(after.city));
   return { ...message(red ? '🔴 *Geannuleerd*' : '🟠 *Wijziging*', after.title, lines.join('\n\n'), item.url), ...data };
 }
 
@@ -255,6 +318,13 @@ export function decide(history: History, draft: Draft, action: 'share' | 'skip')
   const before = facts(history.shared), after = facts(draft.snapshot);
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (!(key in draft.changes) && before[key] !== after[key]) withheld[key] = value(after, key);
+  }
+  for (const key of Object.keys(withheld)) {
+    const [date, field] = key.split('/');
+    if (field && draft.changes[`${date}/cancelled`]) {
+      delete withheld[key];
+      delete skipped[key];
+    }
   }
   return { shared: preserve(history.shared, draft.snapshot, withheld), skipped };
 }

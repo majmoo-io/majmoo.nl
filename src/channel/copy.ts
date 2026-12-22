@@ -30,8 +30,9 @@ function timing(s: Timing, subject: string) {
   const date = day(display(s).date);
   if (!s.afterPrayer) return [date, clock(s)].filter(Boolean).join(', ');
   const prayer = s.afterPrayer;
-  const start = display(s).startTime;
-  const note = start ? `${prayer} is om ${start} uur. De ${subject} begint na het gebed.`
+  const { startTime, startSeason } = display(s);
+  const start = [startTime, 'uur', startSeason].filter(Boolean).join(' ');
+  const note = startTime ? `${prayer} is om ${start}. De ${subject} begint na het gebed.`
     : `De ${subject} begint na het ${prayer.toLowerCase()}gebed.`;
   return `${date}\n${note}`;
 }
@@ -60,6 +61,15 @@ export function announcement(d: Details, rule?: Rule) {
 
 export function timingChange(before: Timing, after: Timing, subject: string) {
   const old = display(before), next = display(after);
+  if (after.afterPrayer && (old.endTime !== next.endTime || old.endDate !== next.endDate ||
+    old.endSeason !== next.endSeason)) {
+    const end = (d: typeof old) => d.endTime
+      ? [d.endDate && day(d.endDate), d.endTime, 'uur', d.endSeason].filter(Boolean).join(' ') : 'nog niet bekend';
+    const change = `Eindtijd: ${end(next)} (eerder: ${end(old)}).`;
+    if (before.afterPrayer === after.afterPrayer && old.date === next.date &&
+      old.startTime === next.startTime && old.startSeason === next.startSeason) return `De ${subject}:\n${change}`;
+    return `Eerder: ${timing(before, subject.split(' ')[0])}\nNu: ${timing(after, subject.split(' ')[0])}\n${change}`;
+  }
   if (old.date === next.date && !before.afterPrayer && !after.afterPrayer &&
     old.startTime && next.startTime && old.startTime !== next.startTime &&
     !old.startSeason && !next.startSeason && old.endTime === next.endTime && old.endDate === next.endDate) {
@@ -102,10 +112,6 @@ export function message(label: string, title: string, body: string, url?: string
   const header = `${label}\n\n*${short(line(title).replaceAll('*', ''), 300)}*\n\n`;
   const footer = url ? `\n\n${url}` : '';
   const limit = 4096 - header.length - footer.length;
-  if (body.length > limit) {
-    if (!url || limit < 512) return { text: '', manual: true };
-    const note = '\nBekijk alle details op Majmoo.nl.';
-    body = short(body, limit - note.length) + note;
-  }
+  if (body.length > limit) return { text: '', manual: true };
   return { text: header + body + footer, url };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSeries, setLessonLivestreams, type Rule } from '../src/catalog/recurrence.ts';
+import { createSeries, editSeries, setLessonLivestreams, type Rule } from '../src/catalog/recurrence.ts';
 import { decide, observe, prepare, type History, type Listing } from '../src/channel/drafts.ts';
 
 const now = new Date('2027-01-01T10:00Z');
@@ -107,6 +107,122 @@ it('distinguishes ordinary withdrawals from cancellations and removes dead links
 
 describe('series', () => {
   const history = announced(series());
+  it('omits a skipped speaker when restoring a date', () => {
+    const ali = { ...series(), speakerIds: ['a'], details: { ...original.details, speakers: ['Ali'] } };
+    const bilal = { ...series(), speakerIds: ['b'], details: { ...original.details, speakers: ['Bilal'] } };
+    const initial = announced(ali);
+    const skipped = decide(initial, prepare(bilal, initial, now)!, 'skip');
+    const cancelled = { ...bilal, series: series({ exceptions: [{ date: '2027-01-20', cancelled: true }] }).series };
+    const confirmed = decide(skipped, prepare(cancelled, skipped, now)!, 'share');
+    const restored = prepare(bilal, confirmed, now)!;
+    expect(restored.text).toContain('gaat toch door');
+    expect(restored.text).not.toContain('Bilal');
+    expect(prepare(bilal, decide(confirmed, restored, 'share'), now)).toBeUndefined();
+  });
+  it('applies template corrections only to unstarted dates that inherit the changed facts', () => {
+    const exceptions = Array.from({ length: 5 }, (_, i) => ({
+      date: `2027-01-${13 + i}`, afterPrayer: null, translationCredit: null,
+    }));
+    const five = series({ frequency: 'daily', until: '2027-01-17', exceptions });
+    const changed = { ...five, details: { ...original.details, afterPrayer: 'Isha' as const, translationCredit: 'Door Ali.' } };
+    expect(prepare(changed, announced(five), now)).toBeUndefined();
+    const six = series({ frequency: 'daily', until: '2027-01-18', exceptions });
+    const update = prepare({ ...changed, series: six.series }, announced(six), now)!;
+    expect(update.text).toContain('Isha');
+    expect(update.text).toContain('Door Ali.');
+    expect(update.text).toContain('18 januari');
+    expect(prepare({ ...changed, series: six.series }, decide(announced(six), update, 'share'), now)).toBeUndefined();
+  });
+  it('does not confirm an overridden default alongside a real change, or announce it on a frozen date', () => {
+    const item = series({ weeks: 1, exceptions: [{ date: '2027-01-13', translationCredit: null }] });
+    const initial = announced(item);
+    const changed = { ...item, details: { ...item.details, city: 'Delft', translationCredit: 'Door Ali.' } };
+    const update = prepare(changed, initial, now)!;
+    expect(update.text).toContain('Delft');
+    expect(update.text).not.toContain('Door Ali.');
+    const saved = decide(initial, update, 'share');
+    expect(saved.shared?.details.translationCredit).toBeUndefined();
+    const during = new Date('2027-01-13T19:00Z');
+    changed.series = editSeries(item.series!, item.details, changed.details, {}, during);
+    expect(prepare(changed, initial, during)).toBeUndefined();
+  });
+  it('distinguishes a dated exact start from a changed prayer reminder on later dates', () => {
+    const item = series({ weeks: 2, exceptions: [{ date: '2027-01-13', afterPrayer: null }] });
+    const initial = announced(item);
+    const changed = { ...item, details: { ...item.details, startTime: '20:00', afterPrayer: 'Isha' as const } };
+    const draft = prepare(changed, initial, now)!;
+    expect(draft.text).toMatch(/13 januari.*begint om 20:00 uur/s);
+    expect(draft.text).toMatch(/20 januari.*Isha is om 20:00 uur/s);
+    expect(prepare(changed, decide(initial, draft, 'share'), now)).toBeUndefined();
+  });
+  it('never sends a truncated correction concealing a later cancellation', () => {
+    const daily = series({ frequency: 'daily' });
+    const exceptions = Array.from({ length: 40 }, (_, i) => ({
+      date: new Date(Date.UTC(2027, 0, 13 + i)).toISOString().slice(0, 10), startTime: '20:00',
+    }));
+    const many = series({ frequency: 'daily', exceptions: [...exceptions, { date: '2027-02-25', cancelled: true }] });
+    const result = prepare(many, announced(daily), now)!;
+    expect(result.manual || result.text.includes('25 februari gaat niet door') ||
+      result.text.includes('25 februari in Utrecht gaat niet door')).toBe(true);
+  });
+  it('retires a changed limit after the last affected date, including an open series shortened to two weeks', () => {
+    for (const before of [announced(series({ weeks: 3 })), history]) {
+      expect(prepare(series({ weeks: 2 }), before, now)?.text).toContain('2 weken');
+      expect(prepare(series({ weeks: 2 }), before, new Date('2027-01-27T22:59Z'))?.text).toContain('2 weken');
+      expect(prepare(series({ weeks: 2 }), before, new Date('2027-01-27T23:00Z'))).toBeUndefined();
+      expect(prepare(series({ weeks: 2 }), before, new Date('2028-07-12T10:00Z'))).toBeUndefined();
+    }
+  });
+  it('does not give a series that had already ended a new cancellation window', () => {
+    const ended = series({ weeks: 1 });
+    const at = new Date('2027-03-05T10:00Z');
+    expect(prepare({ ...ended, state: 'withdrawn', cancelled: true, revisedAt: at.getTime() },
+      announced(ended), at)).toBeUndefined();
+  });
+  it('projects international pauses and boundaries on the Dutch calendar', () => {
+    const details = { ...original.details, timeZone: 'America/New_York', startTime: '23:30' };
+    const before = announced({ ...series(), details });
+    const item = { ...series({ until: '2027-01-20', breaks: [{ from: '2027-01-13', to: '2027-01-13' }] }), details };
+    const notice = prepare(item, before, now)!;
+    expect(notice.text).toContain('donderdag 21 januari');
+    expect(notice.text).toContain('14 januari');
+    expect(prepare(item, decide(before, notice, 'share'), now)).toBeUndefined();
+    expect(prepare(item, before, new Date('2027-01-14T01:00Z'))?.text).toContain('14 januari');
+    expect(prepare(item, before, new Date('2027-01-15T01:00Z'))?.text).not.toContain('14 januari');
+  });
+  it('keeps the stored city out of online-only time updates', () => {
+    const online = { menInPerson: false, womenInPerson: false, online: true };
+    expect(update({ ...online, startTime: '21:00' }, announced(edit(online))).text).not.toContain('Utrecht');
+  });
+  it('explains changed end times for prayer-relative lessons', () => {
+    const prayer = { afterPrayer: 'Maghrib' as const };
+    const before = announced(edit({ ...prayer, endTime: '20:45' }));
+    expect(update({ ...prayer, endTime: '21:15' }, before).text).toMatch(/21:15.*20:45/);
+  });
+  it('lets a confirmed cancellation supersede a skipped reset, including across restart', () => {
+    const date = '2027-01-20';
+    const later = announced(series({ exceptions: [{ date, startTime: '20:30' }] }));
+    const skipped = decide(later, prepare(series(), later, now)!, 'skip');
+    const cancelled = series({ exceptions: [{ date, cancelled: true }] });
+    const notice = prepare(cancelled, skipped, now)!;
+    expect(notice.text).toContain('Geannuleerd');
+    const saved = JSON.parse(JSON.stringify(decide(skipped, notice, 'share')));
+    expect(prepare(cancelled, saved, now)).toBeUndefined();
+    expect(prepare(series(), saved, now)?.text).toContain('gaat toch door');
+  });
+  it('announces a final cancellation beyond the original monthly confirmation window', () => {
+    const item = series({ confirmEveryMonths: 1, until: '2027-02-17' });
+    const initial = announced(item);
+    const at = new Date('2027-02-10T10:00Z');
+    item.series = editSeries(item.series!, item.details, item.details, { confirm: true }, at);
+    expect(prepare(item, initial, at)).toBeUndefined();
+    item.series = editSeries(item.series, item.details, item.details,
+      { recurrence: { exceptions: [{ date: '2027-02-17', cancelled: true }] } }, at);
+    const notice = prepare(item, initial, at);
+    expect(notice?.text).toContain('17 februari');
+    expect(prepare(item, decide(initial, notice!, 'share'), at)).toBeUndefined();
+    expect(prepare(item, initial, new Date('2027-02-17T23:00Z'))).toBeUndefined();
+  });
   it('updates an ongoing stream saved in history, then retires the update at the end of the lesson', () => {
     const item = series();
     item.details = { ...item.details, online: true, endTime: '21:00' };
