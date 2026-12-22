@@ -714,6 +714,8 @@ node src/channel/main.ts retry <key>
   untracked duplicate and use `retry` only if a replacement is needed.
   If already posted, reconcile and use `shared` for an eligible current listing.
   For `failed`, fix permissions or delivery configuration before `retry`.
+  If the replacement message was also deleted, `retry` authorises a fresh
+  message. A Telegram delivery rate limit pauses all drafts in the same chat.
   Restart the worker to resume processing. Old buttons cannot confirm a new draft.
 
 For rollback, stop the worker and unset `CHANNEL_ENABLED`. Keep the additive

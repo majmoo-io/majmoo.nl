@@ -89,6 +89,10 @@ export async function openStore(db: Sql, origin: string) {
         and delivery->>'messageId' = ${String(messageId)}`;
       return row?.event_key;
     },
+    async limitedUntil() {
+      const [row] = await sql`select max((delivery->>'limitedUntil')::bigint) as until_ms from channel_drafts`;
+      return Number(row.until_ms);
+    },
     async offset() {
       const [row] = await sql`select case when last_update < now() - interval '6 days'
         then 0 else next_update end as next from channel_worker`;

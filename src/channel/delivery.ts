@@ -7,7 +7,7 @@ export type Editor = { chatId: string; userId: string };
 export type Delivery = {
   status: 'idle' | 'ready' | 'retiring' | 'uncertain' | 'retry' | 'failed' | 'manual';
   draft?: Draft; version?: string; messageId?: number; decision?: 'share' | 'skip';
-  recreated?: boolean; attempts?: number; retryAt?: number;
+  recreated?: boolean; attempts?: number; retryAt?: number; limitedUntil?: number;
 };
 export type DeliveryIO = { api: Telegram; now(): number; save(delivery: Delivery): Promise<void> };
 
@@ -58,14 +58,16 @@ export async function reconcile(current: Delivery, desired: Draft | { manual: tr
   } catch (error) {
     if (!(error instanceof TelegramError)) throw error;
     if (error.kind === 'missing' && !draft) return io.save(empty);
-    if (error.kind === 'missing' && !current.recreated) {
-      return io.save({ status: 'retry', recreated: true });
+    if (error.kind === 'missing') {
+      return io.save({ status: current.recreated ? 'failed' : 'retry', recreated: true });
     }
-    if (error.kind === 'missing' || error.kind === 'rejected') return io.save({ ...pending, status: 'failed' });
+    if (error.kind === 'rejected') return io.save({ ...pending, status: 'failed' });
     if (error.kind === 'transient' && !messageId) return;
     const attempts = (current.attempts ?? 0) + 1;
     const delay = Math.max(error.retryAfter, Math.min(300, 2 ** attempts));
-    return io.save({ ...pending, status: 'retry', attempts, retryAt: io.now() + delay * 1000 });
+    const retryAt = io.now() + delay * 1000;
+    return io.save({ ...pending, status: 'retry', attempts, retryAt,
+      limitedUntil: error.kind === 'limited' ? retryAt : undefined });
   }
   await io.save(draft ? { ...pending, status: 'ready', messageId } : empty);
 }

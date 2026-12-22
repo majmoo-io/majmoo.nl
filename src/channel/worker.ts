@@ -28,6 +28,8 @@ function inspect(item: Listing, previous: History, now: Date) {
 }
 
 export async function sweep(store: Store, api: Telegram, at?: Date, signal?: AbortSignal) {
+  const clock = () => at?.getTime() ?? Date.now();
+  let limitedUntil = await store.limitedUntil();
   for (const key of await store.keys()) {
     if (signal?.aborted) return;
     const entry = await store.load(key);
@@ -42,11 +44,13 @@ export async function sweep(store: Store, api: Telegram, at?: Date, signal?: Abo
       if (entry.revision !== item.revision || !isDeepStrictEqual(history, entry.history)) {
         await store.save({ ...entry, history });
       }
+      if (limitedUntil > clock()) continue;
       let reserved = false;
       await reconcile(delivery, manual ? { manual: true } : draft, {
-        api, now: () => at?.getTime() ?? Date.now(),
+        api, now: clock,
         async save(state) {
           await store.save({ ...entry, history, delivery: state }, reserved);
+          if (state.limitedUntil) limitedUntil = state.limitedUntil;
           reserved = true;
         },
       });

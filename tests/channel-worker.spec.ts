@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test';
 import postgres from 'postgres';
 import { openStore } from '../src/channel/store.ts';
 import { command, handleUpdates, runWorker, sweep } from '../src/channel/worker.ts';
-import { telegram } from '../src/channel/telegram.ts';
+import { telegram, TelegramError } from '../src/channel/telegram.ts';
 
 const editor = { chatId: '23', userId: '23' };
 const now = new Date('2027-01-01T10:00Z');
@@ -246,6 +246,55 @@ test('an unreadable date is flagged for review without blocking other listings o
     await db`update events set revision = 2, start_time = '20:01' where key = 'bad'`;
     await sweep(store, api, now);
     expect(sent[1].text).toContain('20:01');
+  } finally { await f.close(); }
+});
+
+test('operator retry replaces an explicitly missing message after the one automatic replacement', async () => {
+  const f = await setup();
+  const { db, store, api, sent } = f;
+  const missing = { ...api, async edit() { throw new TelegramError('missing'); } };
+  try {
+    await store.acquire();
+    await store.activate();
+    await f.publish('new');
+    await sweep(store, api, now);
+    for (const city of ['Utrecht', 'Leiden']) {
+      await db`update events set revision = revision + 1, city = ${city}`;
+      await sweep(store, missing, now);
+      await sweep(store, missing, now);
+    }
+    expect(sent).toHaveLength(2);
+    expect((await store.load('new')).delivery.status).toBe('failed');
+    await command(store, 'retry', 'new', now);
+    await sweep(store, missing, now);
+    expect(sent).toHaveLength(3);
+    expect(sent[2].text).toContain('Leiden');
+  } finally { await f.close(); }
+});
+
+test('a Telegram rate limit blocks other drafts in the same chat across restarts', async () => {
+  const f = await setup();
+  const { db, store, api, sent } = f;
+  try {
+    await store.acquire();
+    await store.activate();
+    await f.publish('first');
+    await f.publish('second');
+    let attempts = 0;
+    await sweep(store, { ...api, async send() {
+      attempts++;
+      throw new TelegramError('limited', 90);
+    } }, now);
+    expect(attempts).toBe(1);
+    await store.close();
+    const restarted = await openStore(db, origin);
+    try {
+      await restarted.acquire();
+      await sweep(restarted, api, new Date(now.getTime() + 89_000));
+      expect(sent).toHaveLength(0);
+      await sweep(restarted, api, new Date(now.getTime() + 90_000));
+      expect(sent).toHaveLength(2);
+    } finally { await restarted.close(); }
   } finally { await f.close(); }
 });
 
