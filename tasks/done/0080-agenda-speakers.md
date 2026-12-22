@@ -20,7 +20,7 @@ Improve the speaker section of agenda rows, using the five-speaker Dawrah Confer
 - [x] Confirm execution method.
 - [x] Add failing coverage and implement the shared speaker presentation.
 - [x] Verify wrapping, keyboard navigation, search, cancellation state and accessibility.
-- [ ] Review the change and resolve any findings.
+- [x] Review the change and resolve any findings.
 
 ## Scratchpad
 
@@ -35,3 +35,5 @@ Improve the speaker section of agenda rows, using the five-speaker Dawrah Confer
 - GPT-6.3 Astra Fast: Implemented the flex line and muted dots. Five of six targeted tests passed initially. A nonbreaking space after each honorific changed the accessible link name. Verified native Chromium accessibility output for inline styled titles and commas, then preserved the actual space from each supplied name.
 - GPT-6.3 Astra Fast: Six targeted browser checks and 191 unit tests passed after keeping the original space. Centralised the three event grid dimensions to share arrow space with the speaker line. Removed a redundant test lookup before running the full agenda suite.
 - GPT-6.3 Astra Fast: Passed 47 agenda tests in development and 47 in the standalone build, 191 unit tests, Astro check (89 files, no diagnostics), build and layout scan. Used the local API to recreate the five-speaker El Hijra row in the disposable database. No overflow from 320 to 1920px across 14 widths. At 375px the 204px row used four lines; at 1440px the 203px row used two. Inspected phone, tablet, desktop, mixed Arabic and cancelled screenshots. Native Chromium accessibility output included all five names with commas; Enter opened the expected reader with the names in order. No browser errors or failed requests.
+- GPT-6.3 Astra Fast: Committed the implementation as `add0713`. The standalone agenda suite passed again, as did 21 additional shell, reference and subscription checks. Independent review found no blockers. The reviewer noted that the wrapping assertions alone cannot detect a leading separator. Verified the actual screenshot pixels: one dot at 375px, three at 1440px, all between names, and none on the single-teacher cancelled row. The committed tests cover line breaks; separator placement remains a visual check. The final unit run passed all 191 tests. No merge, push or deployment.
+- GPT-6.3 Astra Fast: Stopped the temporary PostgreSQL instance and comparison server. The existing Astro server on port 4324 still returned 503 with its local database unavailable. Left its configuration and the publishing checkout unchanged.
