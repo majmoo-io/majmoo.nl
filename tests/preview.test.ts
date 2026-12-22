@@ -23,6 +23,26 @@ test('a chat preview starts with the displayed Dutch schedule and includes both 
   expect(eventPreview({ ...event, flyerUrl: '/flyers/original' }).imagePath).toBe(preview.imagePath);
 });
 
+test('cancellation scopes survive long titles and replace practical details in the image', async () => {
+  const title = 'تعلّم اللغة العربية '.repeat(60);
+  const ordinary = eventPreview({ ...event, title });
+  for (const cancellation of ['date', 'series'] as const) {
+    const preview = eventPreview({ ...event, title, cancellation });
+    const scope = cancellation === 'date' ? 'zondag 27 december 2026' : 'resterende lessen';
+    for (const text of [preview.title, preview.description, preview.alt]) {
+      expect(text).toMatch(/^Geannuleerd/);
+      expect(text.toLowerCase()).toContain(scope);
+      expect(text).not.toMatch(/18:20|Amsterdam/);
+    }
+    expect(preview.cover.kind).toBe('Geannuleerd');
+    expect(preview.cover.date).toContain('27 december 2026');
+    expect(preview.cover.details).toBe(cancellation === 'date'
+      ? 'Deze lezing gaat niet door.' : 'De resterende lessen gaan niet door.');
+    expect(preview.imagePath).not.toBe(ordinary.imagePath);
+    expect((await renderPreview(preview)).equals(await renderPreview(ordinary))).toBe(false);
+  }
+});
+
 test('date-only and online events omit absent details and misleading locations', () => {
   const bare = { ...event, display: { date: '2026-12-27' }, speakers: [], city: undefined };
   const preview = eventPreview(bare);

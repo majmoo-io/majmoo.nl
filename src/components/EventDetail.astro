@@ -11,7 +11,7 @@ import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
 import Wordmark from '@/components/Wordmark.astro';
 import Site from '@/layouts/Site.astro';
 import { agendaPath } from '@/lib/agenda-path';
-import { eventPreview } from '@/server/preview';
+import { eventPreview, eventTitle } from '@/server/preview';
 import type { PublicEvent } from '@/server/public-events';
 
 interface Props { event?: PublicEvent }
@@ -27,7 +27,7 @@ const cancelledDate = (date: string) => `De ${event?.kind.toLowerCase()} van ${f
 const originalPlace = event?.city || event?.locationName;
 ---
 
-<Site title={event?.title ?? 'Activiteit niet gevonden'} path={event?.publicPath} preview={event && eventPreview(event)}>
+<Site title={event ? eventTitle(event) : 'Activiteit niet gevonden'} path={event?.publicPath} preview={event && eventPreview(event)}>
   <div class="detail">
     <header class="masthead">
       <Wordmark />

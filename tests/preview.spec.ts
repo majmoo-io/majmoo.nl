@@ -87,6 +87,51 @@ test('co-organisers share a versioned cover which changes on correction and disa
   expect(withdrawn.headers()['cache-control']).toBe('no-store');
 });
 
+test('notice image changes and disappears on removal through both organiser links', async ({ page, request }) => {
+  const a = await organisation(request, 'De Bron');
+  const b = await organisation(request, 'De Maan');
+  for (const recurrence of [undefined, { frequency: 'weekly' as const }]) {
+    const item = await createEvent(request, { date: '2099-01-01', title: 'Samen leren', city: 'Leiden',
+      organiserIds: [a.id, b.id], startTime: '19:30', recurrence });
+    const canonical = new URL(item.url).pathname;
+    const previous = await card(page, item.url, canonical);
+    const path = `events/${item.key}`;
+    expect((await agent(request, 'DELETE', path, { revision: 1, cancelled: true })).status()).toBe(200);
+    const notice = await card(page, item.urls[1], canonical);
+    const scope = recurrence ? /Geannuleerd.*resterende lessen/i : /Geannuleerd.*1 januari 2099/;
+    await expect(page).toHaveTitle(scope);
+    for (const key of ['og:title', 'og:description', 'og:image:alt']) {
+      expect(notice.tags[key]).toMatch(scope);
+      expect(notice.tags[key]).not.toMatch(/19:30|Leiden/);
+    }
+    expect((await card(page, item.url, canonical)).local).toBe(notice.local);
+    expect(previous.bytes.equals(notice.bytes)).toBe(false);
+    expect((await request.get(previous.local)).status()).toBe(404);
+    expect((await agent(request, 'DELETE', path, { revision: 2 })).status()).toBe(200);
+    for (const url of [...item.urls, notice.local]) expect((await request.get(url)).status()).toBe(404);
+    expect((await request.head(notice.local)).status()).toBe(404);
+  }
+});
+
+test('only a cancellation of the displayed lesson changes the series preview', async ({ page, request }) => {
+  const item = await createEvent(request, { date: '2099-01-01', kind: 'Les', recurrence: {
+    frequency: 'weekly', exceptions: [{ date: '2099-01-01', moveTo: '2099-01-02' }],
+  } });
+  const path = new URL(item.url).pathname;
+  const previous = await card(page, path, path);
+  async function cancel(revision: number, date: string) {
+    const response = await agent(request, 'PATCH', `events/${item.key}`, { revision, changes: {
+      recurrence: { exceptions: [{ date, cancelled: true }] },
+    } });
+    expect(response.status()).toBe(200);
+    return card(page, path, path);
+  }
+  expect((await cancel(1, '2099-01-08')).local).toBe(previous.local);
+  const notice = await cancel(2, '2099-01-01');
+  expect(notice.tags['og:title']).toMatch(/^Geannuleerd.*2 januari 2099/);
+  expect((await request.get(previous.local)).status()).toBe(404);
+});
+
 test('series use the displayed lesson time and place, including a moved lesson', async ({ page, request }) => {
   const org = await organisation(request, 'Stichting Onderwijs');
   const next = await createEvent(request, { date: '2099-01-01', kind: 'Les', city: 'Leiden', organiserIds: [org.id],
