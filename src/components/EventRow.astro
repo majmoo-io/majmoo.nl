@@ -40,8 +40,19 @@ const endDay = !startTime && endDate !== date
   <div>
     <h3 dir="auto">{event.cancellation ? <><span>{event.title}</span> <CancellationLabel /></> : event.title}</h3>
     {event.speakers.length > 0 && (
-      <p>
-        {event.speakers.map((name, i) => <>{i > 0 && ', '}<bdi dir="auto">{name}</bdi></>)}
+      <p class="speakers">
+        {event.speakers.map((name, i) => {
+          const honorific = name.match(/^(?:Sheikh|Ustadh) /)?.[0] ?? '';
+          return (
+            <span class="speaker">
+              <bdi dir="auto">{honorific && (
+                <span class="honorific">{honorific}</span>
+              )}{name.slice(honorific.length)}</bdi>{i < event.speakers.length - 1 && (
+                <span class="comma">, </span>
+              )}
+            </span>
+          );
+        })}
       </p>
     )}
     {(organiser || location) && (
@@ -73,6 +84,36 @@ const endDay = !startTime && endDate !== date
 </a>
 
 <style>
+  p.speakers {
+    --speaker-gap: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--speaker-gap);
+    margin-block: 6px;
+    margin-inline-end: calc(-1 * (var(--arrow-width) + var(--event-gap)));
+    overflow-x: clip;
+    font-weight: 570;
+    line-height: 1.45;
+  }
+
+  .event:not(.cancelled) .speakers { color: #e0e7de }
+  .event:not(.cancelled) .honorific { color: #b2bcb1 }
+  .honorific { font-weight: 460; white-space: nowrap }
+  .speaker { position: relative; max-width: 100%; text-wrap: pretty }
+
+  /* Keep commas in the link name. Dots in the gap are clipped at the start of each line. */
+  .comma { font-size: 0 }
+  .speaker + .speaker::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: calc((var(--speaker-gap) + 4px) / -2);
+    top: .61em;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #839585;
+  }
+
   .facts {
     display: flex;
     flex-wrap: wrap;
@@ -84,6 +125,7 @@ const endDay = !startTime && endDate !== date
   .spoken :global(svg) { flex: none; margin-top: .24em }
 
   @media (width <= 580px) {
-    .event:has(.season) { grid-template-columns: 61px minmax(0, 1fr) 21px }
+    .event:has(.season) { --time-width: 61px }
+    p.speakers { --speaker-gap: 16px; row-gap: 1px; font-size: 13px }
   }
 </style>

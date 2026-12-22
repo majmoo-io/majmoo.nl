@@ -427,9 +427,12 @@ button, select {
 }
 
 .event {
+  --time-width: 80px;
+  --event-gap: 18px;
+  --arrow-width: 32px;
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) 32px;
-  gap: 18px;
+  grid-template-columns: var(--time-width) minmax(0, 1fr) var(--arrow-width);
+  gap: var(--event-gap);
   padding: 26px 0 40px;
   overflow-wrap: anywhere;
 }
@@ -601,8 +604,9 @@ button, select {
   }
 
   .event {
-    grid-template-columns: 66px minmax(0, 1fr) 26px;
-    gap: 14px;
+    --time-width: 66px;
+    --event-gap: 14px;
+    --arrow-width: 26px;
   }
 }
 
@@ -667,8 +671,9 @@ button, select {
   .agenda-filter { gap: 7px }
   .agenda-filter select { padding-right: 20px }
   .event {
-    grid-template-columns: 49px minmax(0, 1fr) 21px;
-    gap: 12px;
+    --time-width: 49px;
+    --event-gap: 12px;
+    --arrow-width: 21px;
     padding: 19px 0 28px;
   }
 

@@ -17,9 +17,9 @@ Improve the speaker section of agenda rows, using the five-speaker Dawrah Confer
 - [x] Record the short design.
 - [x] Confirm the design before implementation.
 - [x] Write and check the implementation plan.
-- [ ] Confirm execution method.
-- [ ] Add failing coverage and implement the shared speaker presentation.
-- [ ] Verify wrapping, keyboard navigation, search, cancellation state and accessibility.
+- [x] Confirm execution method.
+- [x] Add failing coverage and implement the shared speaker presentation.
+- [x] Verify wrapping, keyboard navigation, search, cancellation state and accessibility.
 - [ ] Review the change and resolve any findings.
 
 ## Scratchpad
@@ -30,3 +30,8 @@ Improve the speaker section of agenda rows, using the five-speaker Dawrah Confer
 - GPT-6.3 Astra Fast: The owner liked the list but found it too tall. Updated the local preview in `compact-speakers.html` with Compact (use the space below the arrow, separate whole names with dots) and Two columns (aligned names on wide screens, compact on phones). Added a view of all four events and measured row heights. For El Hijra, Compact was 204px against 285px for one per line on desktop, and 204px against 234px at 375px. Confirmed no horizontal overflow in Chromium at ten widths, including 320px where a long name wraps. WebKit was unavailable. The Impeccable layout scan returned no findings on the current source.
 - GPT-6.3 Astra Fast: The owner chose Compact. Wrote the [short design](../../docs/superpowers/specs/2026-12-22-agenda-speakers-design.md) for the shared row. Proposed applying it to both agenda periods and retaining muted cancelled rows.
 - GPT-6.3 Astra Fast: The owner approved the written design and implementation in both views. The existing linked worktree was at main 88406e3 with the installed dependencies and 191 passing unit tests. Switched to the local `ai/agenda-speakers` branch. [One task](../../docs/superpowers/plans/2026-12-22-agenda-speakers.md) covers the shared row, design rule and tests.
+- GPT-6.3 Astra Fast: Owner selected native execution with a final independent review. The development server on port 4324 returned 503 before the code change. Both configured local databases returned ECONNREFUSED and the Docker socket was unavailable. Investigating the test environment.
+- GPT-6.3 Astra Fast: Docker Desktop reported already running but neither socket accepted requests. Left it intact and migrated a disposable loopback PostgreSQL instance for Playwright. Against the previous row the 375px test reproduced a 36.1875px name spanning two 19.2px lines. The archive, single speaker and cancellation checks failed on the missing speaker treatment. The no-speaker check passed. A standalone Chromium check showed absolutely positioned commas add a space before the comma in the link name. Used inline commas at zero font size instead.
+- GPT-6.3 Astra Fast: Implemented the flex line and muted dots. Five of six targeted tests passed initially. A nonbreaking space after each honorific changed the accessible link name. Verified native Chromium accessibility output for inline styled titles and commas, then preserved the actual space from each supplied name.
+- GPT-6.3 Astra Fast: Six targeted browser checks and 191 unit tests passed after keeping the original space. Centralised the three event grid dimensions to share arrow space with the speaker line. Removed a redundant test lookup before running the full agenda suite.
+- GPT-6.3 Astra Fast: Passed 47 agenda tests in development and 47 in the standalone build, 191 unit tests, Astro check (89 files, no diagnostics), build and layout scan. Used the local API to recreate the five-speaker El Hijra row in the disposable database. No overflow from 320 to 1920px across 14 widths. At 375px the 204px row used four lines; at 1440px the 203px row used two. Inspected phone, tablet, desktop, mixed Arabic and cancelled screenshots. Native Chromium accessibility output included all five names with commas; Enter opened the expected reader with the names in order. No browser errors or failed requests.

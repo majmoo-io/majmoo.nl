@@ -98,6 +98,52 @@ test('immediately readable', async ({ request, page }) => {
   await expect(row).toHaveCount(0);
 });
 
+test('compact speakers wrap between teachers and keep every name in the event link', async ({ request, page }) => {
+  const names = [
+    'Ustadh Fouad Abou Hatim Abkadri', 'Ustadh Thabit Abou Hassaan El Jerari',
+    'Ustadh Abulfadl', 'Ustadh Said Aberkan', 'Ustadh Azzedine',
+  ];
+  const title = `Dawrah ${randomUUID()}`;
+  const listing = await createEvent(request, {
+    title, date: '2099-12-18', startTime: '14:15', city: 'Amsterdam',
+    speakerIds: await Promise.all(names.map(name => speaker(request, name))),
+  });
+  await page.goto('/?q=Azzedine');
+  const row = page.getByRole('link').filter({ hasText: title });
+  await expect(row).toHaveAccessibleName(new RegExp(`${names.join(', ')} Amsterdam`));
+  const speakers = row.locator('.speakers bdi');
+  await expect(speakers).toHaveText(names);
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, lines] of [[375, 4], [1440, 2]]) {
+    await page.setViewportSize({ width, height: 800 });
+    const positions = await speakers.evaluateAll(elements => elements.map(el => {
+      const { top, height } = el.getBoundingClientRect();
+      return { top, height, lineHeight: parseFloat(getComputedStyle(el).lineHeight) };
+    }));
+    for (const { height, lineHeight } of positions) expect(height).toBeLessThanOrEqual(lineHeight + 1);
+    expect(new Set(positions.map(pos => pos.top)).size).toBe(lines);
+  }
+  await row.press('Enter');
+  await expect(page).toHaveURL(listing.url);
+});
+
+test('compact speakers preserve Arabic and long unbroken names in the archive', async ({ request, page }) => {
+  const title = `Studiedag ${randomUUID()}`;
+  const names = ['Sheikh Yusuf', 'عبد الله', 'Ustadh ' + 'Abc'.repeat(20), 'Sheikha Maryam'];
+  await createEvent(request, {
+    title, date: '2000-01-01', speakerIds: await Promise.all(names.map(name => speaker(request, name))),
+  });
+  await page.goto(`/afgelopen?q=${title}`);
+  const row = page.getByRole('link').filter({ hasText: title });
+  const speakers = row.locator('.speakers bdi');
+  await expect(speakers).toHaveText(names);
+  await expect(speakers.nth(1)).toHaveCSS('direction', 'rtl');
+  await expect(row.locator('.honorific')).toHaveText(['Sheikh', 'Ustadh']);
+  await checkWidths(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await row.locator('.speakers').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('the homepage organiser is an opt-in that survives unrelated corrections', async ({ request, page }) => {
   const term = randomUUID();
   const host = await organisation(request, 'Masjid Al-Mukaram');
@@ -115,6 +161,7 @@ test('the homepage organiser is an opt-in that survives unrelated corrections', 
 
   await page.goto(`/?q=${term}`);
   await expect(metadata).toHaveText(['Yusuf', 'Rotterdam']);
+  await expect(row.locator('.speakers')).toHaveText('Yusuf');
   await expect(row).not.toContainText('Masjid Al-Mukaram');
   expect(await (await lookup()).json()).toMatchObject([{ showOrganiser: false }]);
 
@@ -149,6 +196,7 @@ test('an opted-in row handles missing or matching organiser and location', async
     expect(response.status()).toBe(200);
   }
   await page.goto(`/?q=${term}`);
+  await expect(page.locator('.event .speakers')).toHaveCount(0);
   for (const title of ['Zonder locatie', 'Zelfde locatie']) {
     const metadata = page.getByRole('link', { name: new RegExp(title) }).locator(':scope > div > p');
     await expect(metadata).toHaveText('De Horizon');
@@ -943,6 +991,7 @@ test('cancelled date stays in place after a move, with three usable later lesson
   const title = `دروس في اللغة العربية للمبتدئين والمتقدمين ${randomUUID()}`;
   const first = '2099-01-01';
   const item = await createEvent(request, { title, kind: 'Les', date: first, startTime: '19:30', endTime: '21:00',
+    speakerIds: [await speaker(request, 'Sheikh Yusuf')],
     description: 'Kom allemaal naar de les!', address: 'Singel 11', city: 'Utrecht', spokenLanguages: ['nl'],
     online: true, womenInPerson: true, menInPerson: true,
     livestreams: [{ label: 'YouTube', url: 'https://www.youtube.com/@voorbeeld/live' }],
@@ -964,6 +1013,8 @@ test('cancelled date stays in place after a move, with three usable later lesson
   await page.goto(`/?${filter}`);
   const row = page.locator('a.event');
   await expect(row).toHaveAccessibleName(/18:30.*Geannuleerd.*Delft.*Arabisch.*Volgende les: 8 januari/);
+  await expect(row.locator('.speakers')).toHaveCSS('color', 'rgb(144, 150, 142)');
+  await expect(row.locator('.honorific')).toHaveCSS('color', 'rgb(144, 150, 142)');
   const label = row.getByText('Geannuleerd', { exact: true });
   await expect(label).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(label).toHaveCSS('border-top-color', 'rgb(186, 129, 125)');
