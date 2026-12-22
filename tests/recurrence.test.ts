@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventInput } from '../src/catalog/event';
 import {
-  createSeries, editSeries, occurrences, onDate, seriesInfo, setLessonLivestreams, subscriptionOccurrences,
+  createSeries, editSeries, occurrences, onDate, readerSchedule, seriesInfo, setLessonLivestreams, subscriptionOccurrences,
   type Details, type Rule,
 } from '../src/catalog/recurrence';
 
@@ -31,6 +31,92 @@ const youtube = [{ label: 'YouTube', url: 'https://youtube.com/@voorbeeld/live' 
 const mixlr = [{ label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }];
 const dates = (rule: Rule, details = lesson) =>
   occurrences(createSeries(rule, details, start), details, start, false).map(o => o.date);
+
+describe('reader schedule', () => {
+  const first = '2027-01-06';
+  const second = '2027-01-13';
+  const cancel = (date: string) => ({ date, cancelled: true as const });
+  const update = (date: string) => ({ recurrence: { exceptions: [cancel(date)] } });
+
+  it('preserves a cancelled move and reset without changing confirmed history or the feed', () => {
+    const moved = createSeries({ ...weekly, exceptions: [
+      { date: first, moveTo: '2027-01-08', startTime: '18:30', city: 'Delft', spokenLanguages: ['ar'] },
+    ] }, lesson, start);
+    const series = editSeries(moved, lesson, lesson, update(first), start);
+    const result = readerSchedule(series, lesson, start);
+    expect(result.dates[0]).toMatchObject({ date: '2027-01-08', originalDate: first, startTime: '18:30',
+      city: 'Delft', spokenLanguages: ['ar'] });
+    expect(result.cancelled).toBe(true);
+    expect(result.dates[1].date).toBe(second);
+    const end = new Date('2027-01-08T20:00Z');
+    expect(readerSchedule(series, lesson, end).dates[0].date).toBe(second);
+    expect(onDate(series, lesson, '2027-01-08')).toBeUndefined();
+    expect(occurrences(series, lesson, end, true)).toEqual([]);
+    expect(subscriptionOccurrences(series, lesson, start)[0].date).toBe(second);
+    const reset = editSeries(series, lesson, lesson, { recurrence: { exceptions: [{ date: first, reset: true }] } }, start);
+    expect(readerSchedule(reset, lesson, start)).toMatchObject({ cancelled: false, laterCancelled: [] });
+    expect(readerSchedule(reset, lesson, start).dates[0].date).toBe(first);
+  });
+
+  it('resolves a same-day replacement before expiry filtering, even if cancelled or moved away', () => {
+    const replacement = { date: second, moveTo: first, startTime: '15:00', endTime: '16:00', city: 'Delft' };
+    const series = createSeries({ ...weekly, exceptions: [cancel(first), replacement] }, lesson, start);
+    expect(readerSchedule(series, lesson, start).cancelled).toBe(false);
+    const later = new Date('2027-01-06T15:00Z');
+    expect(readerSchedule(series, lesson, later).dates[0].date).toBe('2027-01-20');
+    const moved = editSeries(series, lesson, lesson, { recurrence: {
+      exceptions: [{ ...replacement, moveTo: '2027-01-07' }],
+    } }, start);
+    expect(readerSchedule(moved, lesson, later).cancelled).toBe(true);
+    const cancelled = editSeries(series, lesson, lesson, update(second), start);
+    expect(readerSchedule(cancelled, lesson, start).dates[0]).toMatchObject({ date: first, city: 'Delft' });
+    const after = readerSchedule(cancelled, lesson, later);
+    expect(after.cancelled).toBe(false);
+    expect(after.dates[0].date).toBe('2027-01-20');
+  });
+
+  it('keeps three confirmed lessons alongside notices in the next three slots only', () => {
+    const series = createSeries({ ...weekly, exceptions: [first, second, '2027-01-27', '2027-02-03'].map(cancel) }, lesson, start);
+    const result = readerSchedule(series, lesson, start);
+    expect(result.dates.map(o => o.date)).toEqual([first, '2027-01-20', '2027-02-10', '2027-02-17']);
+    expect(result.laterCancelled.map(o => o.date)).toEqual([second, '2027-01-27']);
+    expect(readerSchedule(series, lesson, new Date('2027-01-06T20:00Z')).dates[0].date).toBe(second);
+  });
+
+  it('expires the last notice at its overnight end even through an unrelated edit', () => {
+    const long = { ...lesson, endDate: '2027-01-07', endTime: '01:30' };
+    const series = createSeries({ ...weekly, weeks: 2, exceptions: [cancel(second)] }, long, start);
+    const during = new Date('2027-01-14T00:29Z');
+    expect(readerSchedule(series, long, during).dates.map(o => o.date)).toEqual([second]);
+    expect(readerSchedule(series, long, new Date('2027-01-14T00:30Z')).dates).toEqual([]);
+    const active = createSeries({ ...weekly, exceptions: [cancel(second)] }, long, start);
+    const edited = editSeries(active, long, lesson, {}, new Date('2027-01-13T19:00Z'));
+    expect(readerSchedule(edited, lesson, during).dates[0].date).toBe(second);
+  });
+
+  it('honours source midnight, clock gaps, breaks, stops and confirmation cutoffs', () => {
+    const floating = { ...lesson, startTime: undefined, endTime: undefined, timeZone: 'Asia/Tokyo' };
+    const series = createSeries({ ...weekly, exceptions: [cancel(first), cancel(second), cancel('2027-02-10')],
+      breaks: [{ from: second, to: second }], confirmEveryMonths: 1 }, floating, start);
+    const end = new Date('2027-01-06T15:00Z');
+    expect(readerSchedule(series, floating, new Date(+end - 1)).cancelled).toBe(true);
+    expect(readerSchedule(series, floating, end).dates.map(o => o.date)).toEqual(['2027-01-20', '2027-01-27', '2027-02-03']);
+    expect(readerSchedule(series, floating, end).laterCancelled).toEqual([]);
+    expect(readerSchedule({ ...series, stopped: true }, floating, start).dates).toEqual([]);
+    const spring = { ...lesson, date: '2027-03-21', startTime: '02:30' };
+    const gap = createSeries({ ...weekly, exceptions: [cancel('2027-03-28')] }, spring, start);
+    expect(readerSchedule(gap, spring, start).laterCancelled).toEqual([]);
+  });
+
+  it('does not backfill an overnight cancellation missed during a pause', () => {
+    const long = { ...lesson, endDate: '2027-01-07', endTime: '01:30' };
+    const initial = createSeries({ ...weekly, confirmEveryMonths: 1 }, long, start);
+    const paused = editSeries(initial, long, long, update('2027-02-10'), start);
+    const late = new Date('2027-02-10T20:00Z');
+    const confirmed = editSeries(paused, long, long, { confirm: true }, late);
+    expect(readerSchedule(confirmed, long, late).dates[0].date).toBe('2027-02-17');
+  });
+});
 
 describe('calendar subscription window', () => {
   const today = new Date('2026-12-31T23:10:00Z');

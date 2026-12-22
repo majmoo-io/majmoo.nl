@@ -63,6 +63,7 @@ export type Series = {
   // Everything started by this instant was settled under the previous template.
   settledAt?: number;
   history: Occurrence[];
+  cancellations?: Occurrence[];
   // Missed identities must stay suppressed even if their time or zone changes.
   missed?: string[];
   stopped?: boolean;
@@ -263,6 +264,64 @@ export function occurrences(series: Series, details: Details, now: Date, past: b
   return result.slice(0, 4);
 }
 
+function noticeSlot(details: Details, date: string, change?: z.infer<typeof changes>) {
+  try {
+    const item = occurrence(details, date, change);
+    return { ...item, livestreams: undefined, description: undefined, afterPrayer: undefined, translationCredit: undefined };
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    // A regular time in a clock gap was never advertised
+    return undefined;
+  }
+}
+
+function withinSchedule(series: Series, details: Details) {
+  const last = lastDate(series.rule, details.date);
+  const due = deadline(series);
+  return (date: string) => (!last || date <= last) && (!due || date < due) &&
+    !series.rule.breaks?.some(b => b.from <= date && date <= b.to);
+}
+
+function visibleCancellations(series: Series, details: Details, now: Date) {
+  if (series.stopped) return [];
+  const eligible = withinSchedule(series, details);
+  const saved = series.cancellations ?? [];
+  const excluded = settledDates(series);
+  const frozen = new Set(saved.map(item => item.originalDate));
+  const occupied = new Set(series.history.map(item => item.date));
+  const byDay = new Map<string, Occurrence>();
+  for (const e of series.rule.exceptions ?? []) {
+    if (excluded.has(e.date)) continue;
+    if (!('cancelled' in e)) {
+      occupied.add(e.moveTo ?? e.date);
+      continue;
+    }
+    if (frozen.has(e.date)) continue;
+    const item = noticeSlot(details, e.date);
+    if (item && item.sortAt > (series.settledAt ?? -Infinity)) byDay.set(item.date, item);
+  }
+  // The most recently cancelled replacement owns its day, even after expiry
+  for (const item of saved) {
+    if (!excluded.has(item.originalDate)) byDay.set(item.date, item);
+  }
+  return [...byDay.values()].filter(item =>
+    item.expiresAt > now.getTime() && item.expiresAt > series.publishedAt &&
+    eligible(item.date) && !occupied.has(item.date) &&
+    (item.originalDate === item.date || !onDate(series, details, item.date)));
+}
+
+export function readerSchedule(series: Series, details: Details, now: Date) {
+  const confirmed = occurrences(series, details, now, false);
+  const notices = visibleCancellations(series, details, now);
+  const slots = [...confirmed, ...notices].sort((a, b) => a.sortAt - b.sortAt).slice(0, 4);
+  const cancelled = !!slots[0] && notices.includes(slots[0]);
+  return {
+    dates: cancelled ? [slots[0], ...confirmed.slice(0, 3)] : confirmed,
+    cancelled,
+    laterCancelled: slots.slice(1).filter(item => notices.includes(item)),
+  };
+}
+
 export function* upcomingStarts(series: Series, details: Details, now: Date) {
   const ms = now.getTime();
   for (const item of generate(series, details, localDate(ms, details).toString(), '9999-12-31', [])) {
@@ -363,6 +422,14 @@ export function editSeries(series: Series, before: Details, after: Details, acti
     }
   }
   const missed = new Set(series.missed);
+  const cancellations = new Map(series.cancellations?.map(item => [item.originalDate, item]));
+  const eligible = withinSchedule(series, before);
+  for (const item of cancellations.values()) {
+    if (item.sortAt <= now.getTime() && !eligible(item.date)) missed.add(item.originalDate);
+  }
+  for (const item of visibleCancellations(series, before, now)) {
+    if (!cancellations.has(item.originalDate)) cancellations.set(item.originalDate, item);
+  }
   // A zone correction may cross midnight. Inspect the dates on both sides
   // of the edit, including lessons hidden by a break or confirmation cutoff.
   const [first, last] = [today, newToday].sort();
@@ -381,6 +448,12 @@ export function editSeries(series: Series, before: Details, after: Details, acti
     if (date < today || missed.has(update.date) || history.some(item => item.originalDate === update.date)) {
       invalid('Wijzig alleen een toekomstige les.');
     }
+    if ('cancelled' in update) {
+      if (!previous || !('cancelled' in previous)) {
+        const item = noticeSlot(before, update.date, previous);
+        if (item && item.sortAt > now.getTime()) cancellations.set(update.date, item);
+      }
+    } else cancellations.delete(update.date);
     if ('reset' in update) {
       if (!previous || occurrence(after, update.date).sortAt <= now.getTime()) invalid('Kies een toekomstige les.');
       if (history.some(item => item.date === update.date)) invalid('Er is al een les op deze datum.');
@@ -400,7 +473,8 @@ export function editSeries(series: Series, before: Details, after: Details, acti
   const rule = recurrenceRule.parse(Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null)));
   if (confirm && !series.rule.confirmEveryMonths && !rule.confirmEveryMonths) invalid('Er is geen bevestiging nodig.');
   const updated: Series = {
-    ...series, rule, history, missed: [...missed], settledAt: now.getTime(), stopped: stop,
+    ...series, rule, history, missed: [...missed], cancellations: [...cancellations.values()],
+    settledAt: now.getTime(), stopped: stop,
     confirmedFrom: confirm || !series.rule.confirmEveryMonths ? newToday : series.confirmedFrom,
   };
   validate(updated, after, now, updates.map(e => e.date));
