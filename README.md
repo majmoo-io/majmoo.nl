@@ -265,8 +265,9 @@ The last command exercises the existing Node build instead of Astro dev.
 For a local build using development settings, stop the dev server and run
 `HOST=127.0.0.1 PORT=4321 node ./dist/server/entry.mjs`.
 
-The npm overrides in [package.json](package.json) select patched versions of
-`css-what` for SVGO and `esbuild` for Drizzle Kit's loader. When those tools
+The npm overrides in [package.json](package.json) select `css-select` 7 with
+patched `domutils` and `css-what` for SVGO, plus a patched `esbuild` for
+Drizzle Kit's loader. When those tools
 adopt patched versions directly, remove the respective override and verify
 `npm audit`, the production build and the migration commands.
 
