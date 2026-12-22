@@ -597,3 +597,128 @@ Use the current revision for each `PATCH /api/private/events/<key>`. For example
 - `{"revision":3,"changes":{"stop":true}}` permanently stops new starts.
   Ongoing lessons finish normally. Start a new series after a stop or expiry.
   Use `DELETE` only to withdraw all dates, links and the flyer immediately.
+
+## WhatsApp drafts in Telegram
+
+The optional worker sends Dutch copy to one editor in a private bot chat.
+Copy the whole Telegram message, including the asterisks, and post it manually
+to the WhatsApp channel. The link uses the existing Majmoo preview. WhatsApp
+controls whether a preview appears. No message goes directly to WhatsApp.
+
+- **✅ Gedeeld** confirms the version you posted. For a first announcement,
+  this includes the linked practical details and the full series schedule.
+  Until then, changes refresh the same draft. After confirmation a relevant
+  change creates a separate update relative to the last shared facts.
+- **⏭️ Overslaan** dismisses this version. Skipped details stay out of unrelated
+  corrections until they change again. **🔗 Bekijken** opens the current listing.
+- If Telegram says the draft changed, check the latest version against what
+  you actually posted. Correct older or edited WhatsApp posts manually before
+  confirming. The bot cannot observe posts or subscribers.
+
+### Publishing facts for drafts
+
+Use the following optional fields in `POST`, `PATCH` changes or a dated
+exception. They affect the draft only. Check both when changing the time or
+language. Use confirmed names, including the spellings Sheikh and Ustadh.
+
+```json
+{
+  "startTime": "16:35",
+  "afterPrayer": "Maghrib",
+  "translationCredit": "Arabisch met Nederlandse vertaling door Ustadh Ayub As Somali."
+}
+```
+
+`afterPrayer` accepts `Fajr`, `Dhuhr`, `Asr`, `Maghrib` or `Isha`. Here 16:35
+is the prayer time used for the reminder; the lecture follows the prayer.
+Omit an unknown time. For a confirmed lecture time, set `afterPrayer` to
+`null` and use `startTime` for the lecture. `translationCredit` is one
+verified line (up to 240 characters) replacing the generic language line.
+It does not add a speaker. Clear it with `null`. On a new or replacement
+exception omission inherits the default; `null` clears it for that date.
+Authenticated lookup returns set values and the stored exceptions.
+
+Use `DELETE /api/private/events/<key>` with `{"revision":3,"cancelled":true}`
+only for confirmed cancellations. This removes the listing and prepares a
+notice without a broken link if it had been shared. A plain withdrawal is
+silent. For a single date use a cancelled recurrence exception, and for
+an early end to a published series use `stop` as above.
+
+### Private worker setup
+
+Keep the worker disabled until activation is authorised. First review the
+editor and speaker data that will be sent to Telegram. With the editor's
+permission, try a synthetic listing in an isolated database and a dedicated
+private test chat. Check copy and paste on a phone in a private conversation.
+Never use a public channel for this test.
+
+1. Apply migrations with the migration role. Provision a separate login with
+   `CONNECT` and schema `USAGE`. Use a direct PostgreSQL connection or session
+   pooling for the advisory lock. Example grants, adapting the role names:
+
+   ```sql
+   REVOKE ALL ON channel_drafts, channel_worker FROM majmoo_app;
+   GRANT SELECT, INSERT, UPDATE ON channel_drafts, channel_worker TO majmoo_channel;
+   GRANT SELECT (key, state, cancelled, revision, revised_at, title, kind, date,
+     time_zone, start_time, end_time, end_date, recurrence, location_name,
+     address, postal_code, city, women_in_person, men_in_person, online,
+     livestreams, spoken_languages, after_prayer, translation_credit)
+     ON events TO majmoo_channel;
+   GRANT SELECT (event_key, position, path) ON event_paths TO majmoo_channel;
+   GRANT SELECT (event_key, position, name, speaker_id) ON event_speakers TO majmoo_channel;
+   GRANT SELECT (event_key, position, name) ON event_organisers TO majmoo_channel;
+   ```
+
+2. Use a dedicated bot without a webhook or another poller. Have the editor
+   start it. Verify the private chat ID and sender ID independently. They must
+   match. Keep `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_EDITOR_ID`
+   and `CHANNEL_DATABASE_URL` in the worker's deployment secrets. Set
+   `SITE_ORIGIN=https://majmoo.nl`. Keep these credentials and outbound
+   Telegram access out of the web process. Allow the worker only its database,
+   DNS and HTTPS to `api.telegram.org`. Disable request URL and payload logging.
+3. Run one separate process with `CHANNEL_ENABLED=true` and the command
+   `node src/channel/main.ts` (`npm run channel` from source). In the app image
+   override the web command and disable its HTTP health check. Monitor the
+   process and the timestamps below. Allow a pending long poll to finish
+   on shutdown. A second consumer exits without taking over.
+
+The first run excludes every existing key in one transaction. Newly published
+listings are processed on the next sweep, normally within 15 seconds. Restarts
+resume the stored decisions. Telegram failures never block publishing.
+
+### Status, recovery and rollback
+
+Run `node src/channel/main.ts status` privately with the worker database URL
+and site origin. `active` means initialisation took place. Check `lastSweep`,
+`lastPoll`, `pollError` and `attention` for stale timestamps or blocked keys.
+Polling and retryable edits back off up to five minutes, respecting longer
+Telegram retry intervals. `retiring` removes the buttons after a decision.
+A deleted pending message is recreated once. `manual` means the draft could
+not be represented safely: check the facts, shorten oversized fields or post
+manually. A corrected listing is checked again automatically.
+
+Stop the worker before these commands. Use the publishing key, after checking
+the current facts, including any older prayer reminder:
+
+```sh
+node src/channel/main.ts prepare <key>
+node src/channel/main.ts shared <key>
+node src/channel/main.ts retry <key>
+```
+
+- `prepare` opts in a historical listing or resets an accidental confirmation
+  to a new first announcement. `shared` records the full current listing as
+  already shared. These replace prior sharing history. Choose one only after
+  reconciling the channel and resolving any active buttons.
+- `uncertain` means a send might have arrived. Check the chat, delete any
+  untracked duplicate and use `retry` only if a replacement is needed.
+  If already posted, reconcile and use `shared` for an eligible current listing.
+  For `failed`, fix permissions or delivery configuration before `retry`.
+  Restart the worker to resume processing. Old buttons cannot confirm a new draft.
+
+For rollback, stop the worker and unset `CHANNEL_ENABLED`. Keep the additive
+schema and state for a later restart. Running sweeps clear redundant payloads
+30 days after expiry, withdrawal or stop, once any cancellation notice has
+expired. An excluded key and revision prevent replay. Telegram has its own
+message retention; delete old chat messages separately. See the
+[workflow and examples](docs/superpowers/specs/2026-12-22-whatsapp-channel-drafts-design.md).

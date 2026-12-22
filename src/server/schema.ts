@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import type { LabelledLink } from '../catalog/links.ts';
 import type { Details, Series } from '../catalog/recurrence.ts';
+import type { History } from '../channel/drafts.ts';
+import type { Delivery } from '../channel/delivery.ts';
 import {
-  boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid,
+  bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core';
 
 function referenceColumns() {
@@ -96,3 +98,20 @@ export const eventSpeakers = pgTable('event_speakers', {
   primaryKey({ columns: [table.eventKey, table.speakerId] }),
   unique().on(table.eventKey, table.position),
 ]);
+
+export const channelDrafts = pgTable('channel_drafts', {
+  eventKey: text('event_key').primaryKey().references(() => events.key),
+  revision: integer().notNull(),
+  excluded: boolean().notNull().default(false),
+  history: jsonb().$type<History>().notNull().default({}),
+  delivery: jsonb().$type<Delivery>().notNull().default({ status: 'idle' }),
+});
+
+export const channelWorker = pgTable('channel_worker', {
+  id: integer().primaryKey().default(1),
+  nextUpdate: bigint('next_update', { mode: 'number' }).notNull().default(0),
+  lastUpdate: timestamp('last_update', { withTimezone: true }),
+  lastSweep: timestamp('last_sweep', { withTimezone: true }),
+  lastPoll: timestamp('last_poll', { withTimezone: true }),
+  pollError: boolean('poll_error').notNull().default(false),
+}, table => [check('channel_worker_singleton', sql`${table.id} = 1`)]);

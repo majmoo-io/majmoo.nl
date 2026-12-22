@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "astro dev",
+    "channel": "node src/channel/main.ts",
     "build": "astro build",
     "check": "astro check",
     "db:generate": "drizzle-kit generate",

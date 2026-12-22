@@ -26,6 +26,9 @@ COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 COPY --from=dependencies /usr/local/LICENSE /usr/local/LICENSE
 COPY --from=dependencies /app/node_modules/ node_modules/
 COPY --from=build /app/dist/ dist/
+COPY --from=build /app/src/channel/ src/channel/
+COPY --from=build /app/src/catalog/recurrence.ts /app/src/catalog/languages.ts /app/src/catalog/location.ts /app/src/catalog/links.ts /app/src/catalog/schedule.ts src/catalog/
+COPY --from=build /app/src/server/event-details.ts src/server/
 COPY package.json LICENSE THIRD_PARTY_NOTICES.md ./
 USER 65532:65532
 EXPOSE 4321

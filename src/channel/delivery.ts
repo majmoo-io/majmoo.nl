@@ -34,7 +34,7 @@ function retirement(current: Delivery) {
   return text.length <= 4096 ? text : result;
 }
 
-export async function reconcile(current: Delivery, desired: Draft | undefined, io: DeliveryIO): Promise<void> {
+export async function reconcile(current: Delivery, desired: Draft | { manual: true } | undefined, io: DeliveryIO): Promise<void> {
   if (current.status === 'uncertain' || current.status === 'failed' || (current.retryAt ?? 0) > io.now()) return;
   const draft = current.decision || desired?.manual ? undefined : desired;
   const empty: Delivery = { status: desired?.manual ? 'manual' : 'idle' };
