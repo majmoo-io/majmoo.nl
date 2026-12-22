@@ -5,6 +5,7 @@ import { correct, eventChanges, EventError, findEvents, publish, withdraw } from
 import { privateError, privateRoute, readPrivateJson } from '@/server/private';
 
 const revisionBody = z.strictObject({ revision: z.int().positive() });
+const withdrawalBody = revisionBody.extend({ cancelled: z.literal(true).optional() });
 const correctionBody = revisionBody.extend({ changes: eventChanges });
 const dutch = { error: z.locales.nl().localeError };
 
@@ -59,6 +60,6 @@ export const DELETE = eventRoute(async ({ params, request }) => {
   const key = pathKey(params.key);
   const body = await readPrivateJson(request);
   if (body instanceof Response) return body;
-  const { revision } = revisionBody.parse(body, dutch);
-  return Response.json(await withdraw(key, revision));
+  const { revision, cancelled } = withdrawalBody.parse(body, dutch);
+  return Response.json(await withdraw(key, revision, cancelled));
 });

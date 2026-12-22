@@ -76,6 +76,7 @@ function eventValues(input: EventInput, anchorBounds?: Pick<EventRow, 'sortAt' |
   }
   return {
     title: input.title, kind: input.kind, description: input.description ?? null,
+    afterPrayer: input.afterPrayer ?? null, translationCredit: input.translationCredit ?? null,
     showOrganiser: input.showOrganiser ?? false,
     date: input.date, timeZone: input.timeZone ?? dutchZone, startTime: input.startTime ?? null,
     endDate: input.endDate ?? null, endTime: input.endTime ?? null,
@@ -168,6 +169,7 @@ export async function correct(key: string, revision: number, changes: EventChang
     const organiserIds = hosts.map(row => row.organisationId);
     const merged = {
       key, title: current.title, kind: current.kind, description: current.description,
+      afterPrayer: current.afterPrayer, translationCredit: current.translationCredit,
       showOrganiser: current.showOrganiser,
       date: current.date, timeZone: current.timeZone, startTime: current.startTime,
       endDate: current.endDate, endTime: current.endTime,
@@ -205,8 +207,8 @@ export async function correct(key: string, revision: number, changes: EventChang
   });
 }
 
-export async function withdraw(key: string, revision: number): Promise<Receipt> {
-  return reviseEvent(key, revision, async () => ({ state: 'withdrawn' }));
+export async function withdraw(key: string, revision: number, cancelled = false): Promise<Receipt> {
+  return reviseEvent(key, revision, async () => ({ state: 'withdrawn', cancelled }));
 }
 
 export async function findEvents(title?: string, date?: string, status?: string) {
@@ -221,6 +223,7 @@ export async function findEvents(title?: string, date?: string, status?: string)
     .where(eq(eventOrganisers.eventKey, events.key)).orderBy(eventOrganisers.position);
   const rows = await db.select({
     ...receiptFields, title: events.title, date: events.date, kind: events.kind, recurrence: events.recurrence,
+    afterPrayer: events.afterPrayer, translationCredit: events.translationCredit, cancelled: events.cancelled,
     showOrganiser: events.showOrganiser,
     timeZone: events.timeZone, startTime: events.startTime, endTime: events.endTime, endDate: events.endDate,
     speakerIds: sql<string[]>`array${ids}`, organiserIds: sql<string[]>`array${organisers}`,
@@ -234,8 +237,9 @@ export async function findEvents(title?: string, date?: string, status?: string)
     status ? and(isNotNull(events.recurrence), eq(events.state, 'published')) : undefined,
   )).orderBy(events.sortAt, events.key);
   const now = new Date();
-  return rows.flatMap(({ paths, recurrence, ...row }) => {
-    const listing = { ...row, ...receipt({ ...row, paths }) };
+  return rows.flatMap(({ paths, recurrence, afterPrayer, translationCredit, cancelled, ...row }) => {
+    const listing = { ...row, ...receipt({ ...row, paths }), ...(afterPrayer && { afterPrayer }),
+      ...(translationCredit && { translationCredit }), ...(cancelled && { cancelled }) };
     if (!recurrence) return [listing];
     const template = details({ ...row, description: null });
     const lesson = date ? onDate(recurrence, template, date) : undefined;

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { spokenLanguages } from './languages.ts';
 import { livestreams } from './links.ts';
 import { resolveSchedule, scheduleFields, validateInterval } from './schedule.ts';
-import { attendanceFields, locationField, recurrenceRule } from './recurrence.ts';
+import { attendanceFields, channelFields, locationField, recurrenceRule } from './recurrence.ts';
 
 const key = z.string().max(200).regex(/^[A-Za-z0-9._~-]+$/).refine((value) => value !== '.' && value !== '..');
 const speakerIds = z.array(z.uuid());
@@ -15,6 +15,7 @@ export const eventFields = z.strictObject({
   kind: z.enum(['Les', 'Lezing']),
   ...scheduleFields.shape,
   ...attendanceFields,
+  ...channelFields,
   livestreams,
   spokenLanguages,
   description: z.string().optional(),

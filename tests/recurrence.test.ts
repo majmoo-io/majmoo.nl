@@ -11,6 +11,22 @@ const lesson: Details = {
   city: 'Rotterdam', speakers: ['Ali'], organisers: [{ name: 'De Bron', description: null }],
 };
 const weekly: Rule = { frequency: 'weekly' };
+it('clears, overrides and restores channel details per original date without changing past dates', () => {
+  const template = { ...lesson, afterPrayer: 'Maghrib' as const, translationCredit: 'Met vertaling.' };
+  const date = '2027-01-13';
+  const series = createSeries({ ...weekly, exceptions: [
+    { date, moveTo: '2027-01-14', afterPrayer: null, translationCredit: null },
+    { date: '2027-01-20', afterPrayer: 'Isha', translationCredit: 'Door Ali.' },
+  ] }, template, start);
+  expect(onDate(series, template, '2027-01-14')?.translationCredit).toBeUndefined();
+  expect(onDate(series, template, '2027-01-14')?.afterPrayer).toBeUndefined();
+  expect(onDate(series, template, '2027-01-20')).toMatchObject({ afterPrayer: 'Isha', translationCredit: 'Door Ali.' });
+  const next = { ...template, afterPrayer: 'Asr' as const };
+  const reset = editSeries(series, template, next, { recurrence: { exceptions: [{ date, reset: true }] } },
+    new Date('2027-01-07T10:00Z'));
+  expect(onDate(reset, next, date)).toMatchObject({ afterPrayer: 'Asr', translationCredit: template.translationCredit });
+  expect(onDate(reset, next, template.date)?.afterPrayer).toBe('Maghrib');
+});
 const youtube = [{ label: 'YouTube', url: 'https://youtube.com/@voorbeeld/live' }];
 const mixlr = [{ label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }];
 const dates = (rule: Rule, details = lesson) =>

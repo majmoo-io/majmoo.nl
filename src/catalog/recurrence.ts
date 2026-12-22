@@ -12,12 +12,17 @@ export const attendanceFields = {
   menInPerson: z.boolean().nullish(),
   online: z.boolean().nullish(),
 };
+export const channelFields = {
+  afterPrayer: z.enum(['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha']).nullish(),
+  translationCredit: z.string().max(240).regex(/\S/).regex(/^[^\0\r\n\u2028\u2029]+$/).trim().nullish(),
+};
 const changes = z.strictObject({
   date: day, moveTo: day.optional(),
   startTime: clock.nullish(), endTime: clock.nullish(), endDate: day.nullish(),
   locationName: locationField.nullish(), address: locationField.nullish(),
   postalCode: locationField.nullish(), city: locationField.nullish(),
   ...attendanceFields,
+  ...channelFields,
   livestreams,
   spokenLanguages,
 }).refine(value => Object.keys(value).length > 1, 'Geef een wijziging op.');
@@ -42,6 +47,8 @@ export type Rule = z.infer<typeof recurrenceRule>;
 type Actions = { recurrence?: z.infer<typeof seriesChanges>; confirm?: true; stop?: true };
 export type Details = Schedule & {
   title: string; kind: 'Les' | 'Lezing'; description?: string;
+  afterPrayer?: NonNullable<z.infer<typeof channelFields.afterPrayer>>;
+  translationCredit?: string;
   locationName?: string; address?: string; postalCode?: string; city?: string;
   womenInPerson?: boolean; menInPerson?: boolean; online?: boolean;
   livestreams?: LabelledLink[];
@@ -121,6 +128,8 @@ function occurrence(details: Details, originalDate: string, change?: z.infer<typ
     if (change?.[field] !== undefined) effective[field] = change[field] ?? undefined;
   }
   if (change?.spokenLanguages !== undefined) effective.spokenLanguages = change.spokenLanguages ?? undefined;
+  if (change?.afterPrayer !== undefined) effective.afterPrayer = change.afterPrayer ?? undefined;
+  if (change?.translationCredit !== undefined) effective.translationCredit = change.translationCredit ?? undefined;
   effective.livestreams = effective.online ? change?.livestreams ?? details.livestreams : undefined;
   const { sortAt, expiresAt } = bounds(effective);
   return { ...effective, originalDate, sortAt: sortAt.getTime(), expiresAt: expiresAt.getTime() };

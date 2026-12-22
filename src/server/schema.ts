@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { LabelledLink } from '../catalog/links.ts';
-import type { Series } from '../catalog/recurrence.ts';
+import type { Details, Series } from '../catalog/recurrence.ts';
 import {
   boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core';
@@ -31,6 +31,9 @@ export const events = pgTable('events', {
   revision: integer().notNull().default(1),
   revisedAt: timestamp('revised_at', { withTimezone: true }).notNull().defaultNow(),
   state: text({ enum: ['published', 'withdrawn'] }).notNull().default('published'),
+  cancelled: boolean().notNull().default(false),
+  afterPrayer: text('after_prayer').$type<NonNullable<Details['afterPrayer']>>(),
+  translationCredit: text('translation_credit'),
   title: text().notNull(),
   kind: text({ enum: ['Les', 'Lezing'] }).notNull(),
   description: text(),

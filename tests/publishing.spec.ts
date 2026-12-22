@@ -33,6 +33,34 @@ async function snapshotOf(key: string) {
   return { ...event, speakers, organisers };
 }
 
+test('channel facts are private, validated, preserved on unrelated corrections and clearable', async ({ request }) => {
+  const title = `Lezing ${randomUUID()}`;
+  const fields = { afterPrayer: 'Maghrib', translationCredit: 'Nederlandse vertaling door Ustadh Ali.' } as const;
+  const item = await createEvent(request, { title, date: '2099-01-01', ...fields });
+  const patch = (revision: number, changes: object) => agent(request, 'PATCH', `events/${item.key}`, { revision, changes });
+  await invalid(await patch(1, { afterPrayer: 'Morning' }), 'changes.afterPrayer');
+  for (const translationCredit of ['  ', 'a\nb', 'x'.repeat(241), 'a\0b']) {
+    await invalid(await patch(1, { translationCredit }), 'changes.translationCredit');
+  }
+  expect((await patch(1, { city: 'Leiden' })).status()).toBe(200);
+  expect((await find(request, title))[0]).toMatchObject({ ...fields, revision: 2 });
+  expect(await (await request.get(item.url)).text()).not.toContain(fields.translationCredit);
+  expect((await patch(2, { afterPrayer: null, translationCredit: null })).status()).toBe(200);
+  expect(await snapshotOf(item.key)).toMatchObject({ afterPrayer: null, translationCredit: null });
+});
+
+test('channel cancellations require explicit withdrawal intent and the current revision', async ({ request }) => {
+  for (const cancelled of [true, false]) {
+    const item = await createEvent(request, { date: '2099-01-01' });
+    const remove = (revision: number) => agent(request, 'DELETE', `events/${item.key}`,
+      { revision, ...(cancelled && { cancelled }) });
+    expect((await remove(2)).status()).toBe(409);
+    expect((await remove(1)).status()).toBe(200);
+    expect(await snapshotOf(item.key)).toMatchObject({ state: 'withdrawn', cancelled });
+    expect((await request.get(item.url)).status()).toBe(404);
+  }
+});
+
 test('parallel retry', async ({ request, baseURL }) => {
   const topic = randomUUID();
   const input = { key: randomUUID(), title: `Les ${topic}`, date: '2027-01-15' };
