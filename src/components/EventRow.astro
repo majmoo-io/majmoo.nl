@@ -1,8 +1,9 @@
 ---
-import { ArrowUpRight, Languages } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, Languages } from 'lucide-react';
 import { languageLabel, languageList } from '@/catalog/languages';
 import { onlineOnly } from '@/catalog/location';
-import { dutchZone } from '@/catalog/schedule';
+import { dutchZone, formatDay } from '@/catalog/schedule';
+import CancellationLabel from '@/components/CancellationLabel.astro';
 import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
 import type { PublicEvent } from '@/server/public-events';
 
@@ -17,25 +18,27 @@ const place = onlineOnly(event) ? 'Online' : event.city || event.locationName ||
 const location = place?.trim() === organiser?.trim() ? undefined : place;
 const { date, startTime, endTime, endDate = date, startSeason, endSeason } = event.display;
 const season = startTime ? startSeason : endSeason;
+const next = event.cancellation && event.following?.[0];
 const endDay = !startTime && endDate !== date
   ? new Date(endDate).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', timeZone: dutchZone })
   : '';
 ---
 
-<a class="event" href={event.publicPath}>
+<a class:list={['event', { cancelled: event.cancellation }]} href={event.publicPath}>
   <span class="timing">
     {startTime ? (
       <time datetime={`${date}T${startTime}`}>{startTime}</time>
     ) : endTime && (
-      <time datetime={`${endDate}T${endTime}`}>
-        <span>Tot {endDay}</span> {endTime}
-      </time>
+      <span class="until">
+        <span>Tot {endDay}</span>
+        <time datetime={`${endDate}T${endTime}`}>{endTime}</time>
+      </span>
     )}
     {season && <span class="season">{season}</span>}
     <span>{event.kind}</span>
   </span>
   <div>
-    <h3 dir="auto">{event.title}</h3>
+    <h3 dir="auto">{event.cancellation ? <><span>{event.title}</span> <CancellationLabel /></> : event.title}</h3>
     {event.speakers.length > 0 && (
       <p>
         {event.speakers.map((name, i) => <>{i > 0 && ', '}<bdi dir="auto">{name}</bdi></>)}
@@ -58,6 +61,12 @@ const endDay = !startTime && endDate !== date
         )}
         {event.repetition && <RecurrenceLabel label={event.repetition} />}
       </div>
+    )}
+    {next && (
+      <p class="next">
+        <CalendarDays size={15} aria-hidden="true" />
+        <span>Volgende les: <time datetime={next.display.date}>{formatDay(next.display.date).split(' ').slice(1).join(' ')}</time></span>
+      </p>
     )}
   </div>
   <ArrowUpRight size={23} strokeWidth={1.8} aria-hidden="true" />

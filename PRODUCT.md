@@ -34,6 +34,7 @@ The publishing agent uses a private API to look up speakers and organisations, l
 - Speakers and organisations are internal collections. Organisation addresses are optional and independent of the event location.
 - Each organiser can share its own link to the same event. The first organiser supplies the agenda link and canonical URL.
 - A series appears once in the upcoming agenda. Its page shows the next lesson and up to three later confirmed dates. Past lessons keep their own dated pages.
+- Explicit cancellations stay visible as **Geannuleerd** until the original slot expires. Series links identify the affected date and show later confirmed lessons. A whole-series cancellation leaves one notice for the next confirmed slot. A silent withdrawal hides the listing immediately, including any previous notice. Cancelled dates have no archive or calendar entry.
 - Publishers can change an individual lesson, schedule a break, set a duration, stop a series or require periodic confirmation. Overdue checks pause new lessons automatically.
 - Keep original organiser flyers available as provided. Majmoo.nl's own graphics are distinct from those flyers.
 

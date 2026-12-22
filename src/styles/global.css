@@ -444,7 +444,7 @@ button, select {
   font-weight: 520;
 }
 
-.timing span {
+.timing span:not(.until) {
   display: block;
   font-size: 13px;
   font-weight: 490;
@@ -476,6 +476,28 @@ button, select {
 .event:is(:hover, :focus-visible) > svg {
   color: var(--primary);
 }
+
+.cancelled .timing, .cancelled > svg { color: var(--muted-foreground) }
+.cancelled h3 { color: #c1c6bf; text-wrap: wrap }
+.cancelled h3 span:first-child { margin-inline-end: 4px }
+.cancelled p, .cancelled .timing span:not(.until) { color: #90968e }
+.cancelled:is(:hover, :focus-visible) h3 { color: var(--foreground) }
+.cancelled .timing time, .original .clock {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.event .next {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-weight: 570;
+  color: var(--foreground);
+}
+.next svg { color: var(--primary); flex: none }
+.next time { white-space: nowrap }
 
 /* Event reader */
 .privacy-choice { scroll-margin-top: 24px }
@@ -652,7 +674,8 @@ button, select {
 
   .event h3 { font-size: 19px }
   .timing { font-size: 16px }
-  .event p, .timing span, .day h2 { font-size: 12px }
+  .event p, .timing span:not(.until), .day h2 { font-size: 12px }
+  .event .next { font-size: 13px; margin-top: 8px }
   .event > svg { width: 18px }
   .back { font-size: 13px }
 }

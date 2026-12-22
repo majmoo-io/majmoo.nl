@@ -137,15 +137,17 @@ export async function publish(input: EventInput): Promise<Receipt> {
 export async function reviseEvent(
   key: string,
   revision: number,
-  update: (tx: Transaction, current: EventRow) => Promise<Update>,
+  update: 'withdraw' | 'cancel' | ((tx: Transaction, current: EventRow) => Promise<Update>),
 ): Promise<Receipt> {
   return db.transaction(async tx => {
     const [current] = await tx.select().from(events).where(eq(events.key, key)).for('update');
     if (!current) throw new EventError(404, 'not_found', 'Deze activiteit bestaat niet.', 'key');
-    if (current.state !== 'published' || current.revision !== revision) {
+    const removingNotice = update === 'withdraw' && current.cancelled;
+    if (current.revision !== revision || (current.state !== 'published' && !removingNotice)) {
       throw new EventError(409, 'revision_conflict', 'Deze activiteit is al gewijzigd of ingetrokken.', 'revision');
     }
-    const values = await update(tx, current);
+    const values: Update = typeof update === 'function' ? await update(tx, current)
+      : { state: 'withdrawn', cancelled: update === 'cancel' };
     await tx.update(events).set({ ...values, revision: revision + 1, revisedAt: sql`clock_timestamp()` })
       .where(eq(events.key, key));
     return readReceipt(tx, key);
@@ -208,7 +210,7 @@ export async function correct(key: string, revision: number, changes: EventChang
 }
 
 export async function withdraw(key: string, revision: number, cancelled = false): Promise<Receipt> {
-  return reviseEvent(key, revision, async () => ({ state: 'withdrawn', cancelled }));
+  return reviseEvent(key, revision, cancelled ? 'cancel' : 'withdraw');
 }
 
 export async function findEvents(title?: string, date?: string, status?: string) {

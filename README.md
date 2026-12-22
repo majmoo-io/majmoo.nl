@@ -596,7 +596,28 @@ Use the current revision for each `PATCH /api/private/events/<key>`. For example
   Late confirmation never backfills missed dates.
 - `{"revision":3,"changes":{"stop":true}}` permanently stops new starts.
   Ongoing lessons finish normally. Start a new series after a stop or expiry.
-  Use `DELETE` only to withdraw all dates, links and the flyer immediately.
+  Use a plain `DELETE` to withdraw all dates, links and the flyer immediately.
+
+### Cancellations
+
+For **one lesson in a series**, set `{"date":"2027-01-13","cancelled":true}`
+in `changes.recurrence.exceptions`, using the original date even after a move.
+The agenda shows **Geannuleerd** at the last advertised time and place. The
+series link advances at expiry. A `reset` restores the regular lesson; to
+restore a move or other changes, supply the complete exception again.
+
+For **a one-off event or the entire series**, send `DELETE /api/private/events/<key>`
+with `{"revision":3,"cancelled":true}` using the current revision. This withdraws
+the listing and leaves one notice on the agenda and existing links. A series
+uses the first unexpired confirmed lesson at withdrawal, if any. The notice
+expires at the scheduled end or, without an end time, at the next midnight
+in the event's timezone. Cancelled dates stay out of the archive and calendars.
+
+To **remove a mistaken notice**, send another `DELETE` with just the new
+revision, e.g. `{"revision":4}`. The listing stays withdrawn. Repeated and
+stale requests return 409. A plain withdrawal from the start is silent and
+hides the page immediately. Previously saved calendar entries and cached
+link previews may persist.
 
 ## WhatsApp drafts in Telegram
 
@@ -638,11 +659,9 @@ It does not add a speaker. Clear it with `null`. On a new or replacement
 exception omission inherits the default; `null` clears it for that date.
 Authenticated lookup returns set values and the stored exceptions.
 
-Use `DELETE /api/private/events/<key>` with `{"revision":3,"cancelled":true}`
-only for confirmed cancellations. This removes the listing and prepares a
-notice without a broken link if it had been shared. A plain withdrawal is
-silent. For a single date use a cancelled recurrence exception, and for
-an early end to a published series use `stop` as above.
+Follow [Cancellations](#cancellations) for confirmed cancellations. If the
+listing was shared, the worker prepares a notice. Removing the public notice
+retires a pending draft. Correct any posted WhatsApp message manually.
 
 ### Private worker setup
 

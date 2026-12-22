@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { CalendarEntry } from '../catalog/calendar.ts';
 import { languageCode, languageName } from '../catalog/languages.ts';
 import {
-  occurrences, onDate, seriesInfo, subscriptionOccurrences, type Details, type Occurrence, type Rule,
+  occurrences, onDate, readerSchedule, seriesInfo, subscriptionOccurrences, type Details, type Occurrence, type Rule,
 } from '../catalog/recurrence.ts';
 import { dutchSchedule, dutchZone, formatDay, shiftsDutchDay, type DisplaySchedule } from '../catalog/schedule.ts';
 import { db } from './db.ts';
@@ -23,6 +23,8 @@ export type PublicEvent = Details & {
   repetition?: string;
   originalDate?: string;
   following?: DisplayOccurrence[];
+  cancellation?: 'date' | 'series';
+  laterCancelled?: DisplayOccurrence[];
   message?: string;
   flyerUrl?: string;
   flyerType?: string;
@@ -33,13 +35,15 @@ export function flyerUrl(slug: string, version: string) {
 }
 
 const published = eq(events.state, 'published');
+const cancelled = eq(events.cancelled, true);
+const readable = or(published, cancelled);
 const sameEvent = eq(eventSpeakers.eventKey, events.key);
 
 function listings() {
   const names = db.select({ name: eventSpeakers.name }).from(eventSpeakers)
     .where(sameEvent).orderBy(eventSpeakers.position);
   return db.select({
-    slug: events.slug, revision: events.revision, revisedAt: events.revisedAt, paths: activePaths,
+    slug: events.slug, state: events.state, revision: events.revision, revisedAt: events.revisedAt, paths: activePaths,
     expiresAt: events.expiresAt, sortAt: events.sortAt,
     title: events.title, kind: events.kind, description: events.description,
     showOrganiser: events.showOrganiser,
@@ -113,6 +117,31 @@ function publicEvent(row: Listing, dates: Occurrence[] = [], archived = false): 
   };
 }
 
+function notice(event: PublicEvent, cancellation: 'date' | 'series'): PublicEvent {
+  return { ...event, cancellation, description: undefined, livestreams: undefined,
+    flyerUrl: undefined, flyerType: undefined };
+}
+
+function readerEvent(row: Listing, now: Date) {
+  const series = row.recurrence;
+  if (!series) {
+    if (row.state === 'published') return publicEvent(row);
+    return row.expiresAt > now ? notice(publicEvent(row), 'date') : undefined;
+  }
+  const template = details(row, row.speakers, row.organisers);
+  if (row.state === 'withdrawn') {
+    // Pin the notice to the first real lesson at withdrawal, even across a week boundary.
+    const [slot] = occurrences(series, template, row.revisedAt, false);
+    if (slot && slot.expiresAt > now.getTime()) return notice(publicEvent(row, [slot]), 'series');
+    return;
+  }
+  const { dates, cancelled, laterCancelled } = readerSchedule(series, template, now);
+  if (!dates.length) return;
+  const event = publicEvent(row, dates);
+  if (laterCancelled.length) event.laterCancelled = laterCancelled.map(forReader);
+  return cancelled ? notice(event, 'date') : event;
+}
+
 function search(q: string) {
   if (!q) return;
   const matches = (column: typeof events.title | typeof events.city | typeof eventSpeakers.name) =>
@@ -130,37 +159,41 @@ export async function agenda(params: URLSearchParams, now: Date, past: boolean) 
   const language = requested ? languageCode(requested) ?? 'und' : '';
   const q = params.get('q')?.trim().toLowerCase() ?? '';
   const period = past ? lte(events.expiresAt, now) : gt(events.expiresAt, now);
+  const visibility = past ? published : readable;
   // A URL can contain NUL, which PostgreSQL text cannot represent.
   const filters = city.includes('\0') || q.includes('\0')
     ? sql`false`
     : and(city ? eq(events.city, city) : undefined, search(q),
       language ? arrayContains(events.spokenLanguages, [language]) : undefined);
   const [rows, locations, spoken] = await Promise.all([
-    listings().where(and(published, or(isNotNull(events.recurrence), and(period, filters)))),
+    listings().where(and(visibility, or(isNotNull(events.recurrence), and(period, filters)))),
     db.selectDistinct({ city: events.city }).from(events)
-      .where(and(published, isNull(events.recurrence), isNotNull(events.city))),
+      .where(and(or(published, past ? undefined : and(cancelled, period)), isNull(events.recurrence), isNotNull(events.city))),
     db.selectDistinct({ code: sql<string>`unnest(${events.spokenLanguages})` }).from(events)
-      .where(and(published, isNull(events.recurrence), period)),
+      .where(and(visibility, isNull(events.recurrence), period)),
   ]);
   const cities = new Set(locations.flatMap(({ city }) => city?.trim() ? [city] : []));
   const codes = new Set(spoken.map(({ code }) => code));
   if (language) codes.add(language);
+  function matchesLesson(item: Details) {
+    if (item.city) cities.add(item.city);
+    for (const code of item.spokenLanguages ?? []) codes.add(code);
+    if (language && !item.spokenLanguages?.includes(language)) return false;
+    if (city && item.city !== city) return false;
+    return !q || [item.title, item.city, ...item.speakers].some(value => value?.toLowerCase().includes(q));
+  }
   const items: PublicEvent[] = [];
   for (const row of rows) {
-    if (!row.recurrence) {
-      items.push(publicEvent(row));
+    if (past && row.recurrence) {
+      const dates = occurrences(row.recurrence, details(row, row.speakers, row.organisers), now, true);
+      for (const item of dates) {
+        if (matchesLesson(item)) items.push(publicEvent(row, [item], true));
+      }
       continue;
     }
     // Choose the date before filtering: a match next week must not promote it.
-    const dates = occurrences(row.recurrence, details(row, row.speakers, row.organisers), now, past);
-    for (const item of past ? dates : dates.slice(0, 1)) {
-      if (item.city) cities.add(item.city);
-      for (const code of item.spokenLanguages ?? []) codes.add(code);
-      if (language && !item.spokenLanguages?.includes(language)) continue;
-      if (city && item.city !== city) continue;
-      if (q && ![item.title, item.city, ...item.speakers].some(value => value?.toLowerCase().includes(q))) continue;
-      items.push(publicEvent(row, past ? [item] : dates, past));
-    }
+    const event = readerEvent(row, now);
+    if (event && (!row.recurrence || matchesLesson(event))) items.push(event);
   }
   items.sort((a, b) => (past ? -1 : 1) *
     (a.display.date.localeCompare(b.display.date) || a.sortAt - b.sortAt || a.slug.localeCompare(b.slug)));
@@ -183,35 +216,45 @@ export async function subscriptionEntries(now: Date): Promise<CalendarEntry[]> {
   });
 }
 
-export async function bySlug(slug: string) {
+export async function bySlug(slug: string, now = new Date()) {
   if (!z.uuid().safeParse(slug).success) return null;
-  const [row] = await db.select({
-    slug: events.slug, paths: activePaths, flyerVersion: events.flyerVersion, flyerType: events.flyerType,
-  }).from(events).where(and(published, eq(events.slug, slug)));
-  return row ? identity(row) : null;
+  const [row] = await listings().where(and(readable, eq(events.slug, slug)));
+  if (!row) return null;
+  return row.state === 'published' ? identity(row) : readerEvent(row, now) ?? null;
+}
+
+function ownsPath(path: string) {
+  const owner = db.select({ key: eventPaths.eventKey }).from(eventPaths).where(eq(eventPaths.path, path));
+  return eq(events.key, owner);
+}
+
+export async function calendarEvent(path: string, now: Date): Promise<PublicEvent | undefined> {
+  if (path.includes('\0')) return;
+  const [row] = await listings().where(and(published, ownsPath(path)));
+  if (!row) return;
+  if (!row.recurrence) return publicEvent(row);
+  const dates = occurrences(row.recurrence, details(row, row.speakers, row.organisers), now, false);
+  if (dates.length) return publicEvent(row, dates);
 }
 
 export async function byPath(path: string, date?: string, now = new Date()) {
   if (path.includes('\0') || (date !== undefined && !z.iso.date().safeParse(date).success)) return null;
-  const owner = db.select({ key: eventPaths.eventKey }).from(eventPaths).where(eq(eventPaths.path, path));
-  const [row] = await listings().where(and(published, eq(events.key, owner)));
+  const [row] = await listings().where(and(date ? published : readable, ownsPath(path)));
   if (!row) return null;
   const historical = !row.paths.includes(path);
   const series = row.recurrence;
-  const template = details(row, row.speakers, row.organisers);
   if (date) {
-    const item = series && onDate(series, template, date);
+    const item = series && onDate(series, details(row, row.speakers, row.organisers), date);
     if (!item || item.expiresAt > now.getTime()) return null;
     return { event: publicEvent(row, [item], true), historical };
   }
-  if (!series) return { event: publicEvent(row), historical };
-  const dates = occurrences(series, template, now, false);
-  const event = publicEvent(row, dates);
-  if (!dates.length) {
-    const { seriesStatus } = seriesInfo(series, template, now);
-    event.message = seriesStatus === 'awaiting_confirmation' ? 'De volgende les is nog niet bevestigd.'
-      : seriesStatus === 'active' ? 'Er staat nog geen volgende les gepland.' : 'Deze lessenreeks is afgelopen.';
-    event.flyerUrl = undefined;
-  }
+  const current = readerEvent(row, now);
+  if (current) return { event: current, historical };
+  if (!series || row.state !== 'published') return null;
+  const event = publicEvent(row);
+  const { seriesStatus } = seriesInfo(series, details(row, row.speakers, row.organisers), now);
+  event.message = seriesStatus === 'awaiting_confirmation' ? 'De volgende les is nog niet bevestigd.'
+    : seriesStatus === 'active' ? 'Er staat nog geen volgende les gepland.' : 'Deze lessenreeks is afgelopen.';
+  event.flyerUrl = undefined;
   return { event, historical };
 }

@@ -884,10 +884,159 @@ test('series appears once, with its actual city and three subsequent lessons', a
   await expect(later.locator('dt')).toHaveText(['Vrouwen op locatie', 'Online te volgen']);
   await expect(later.locator('dd')).toHaveText(['Ja', 'Ja']);
   await expect(later.locator('li').last().locator('dl')).toHaveCount(0);
+  await expect(page.getByText('De les van donderdag 8 januari gaat niet door.')).toBeVisible();
+  await expect(page.locator('article')).toContainText(/Geannuleerd.*8 januari.*Volgende lessen/s);
   await checkWidths(page);
   expect((await request.get(`${listing.url}/2099-01-16`)).status()).toBe(404);
   const after = await agenda(new URLSearchParams({ q: title }), new Date('2099-01-01T23:00Z'), false);
-  expect(after.items.map(item => item.date)).toEqual(['2099-01-16']);
+  expect(after.items.map(item => item.date)).toEqual(['2099-01-08']);
+  const end = new Date('2099-01-08T23:00Z');
+  const path = new URL(listing.url).pathname;
+  expect((await byPath(path, undefined, end))?.event.date).toBe('2099-01-16');
+  expect(await byPath(path, '2099-01-08', end)).toBeNull();
+  expect((await byPath(path, '2099-01-01', end))?.event.date).toBe('2099-01-01');
+  expect((await agenda(new URLSearchParams({ q: title }), end, true)).items.map(item => item.date)).toEqual(['2099-01-01']);
+});
+
+test('cancelled date stays in place after a move, with three usable later lessons', async ({ request, page }) => {
+  const title = `دروس في اللغة العربية للمبتدئين والمتقدمين ${randomUUID()}`;
+  const first = '2099-01-01';
+  const item = await createEvent(request, { title, kind: 'Les', date: first, startTime: '19:30', endTime: '21:00',
+    description: 'Kom allemaal naar de les!', address: 'Singel 11', city: 'Utrecht', spokenLanguages: ['nl'],
+    online: true, womenInPerson: true, menInPerson: true,
+    livestreams: [{ label: 'YouTube', url: 'https://www.youtube.com/@voorbeeld/live' }],
+    recurrence: { frequency: 'weekly', exceptions: [
+      { date: first, moveTo: '2099-01-02', startTime: '18:30', city: 'Delft', spokenLanguages: ['ar'],
+        livestreams: [{ label: 'Mixlr', url: 'https://mixlr.com/voorbeeld' }] },
+      { date: '2099-01-15', cancelled: true }, { date: '2099-01-29', menInPerson: false },
+    ] } });
+  const patch = (revision: number, change: object) => agent(request, 'PATCH', `events/${item.key}`,
+    { revision, changes: { recurrence: { exceptions: [{ date: first, ...change }] } } });
+  expect((await patch(1, { cancelled: true })).status()).toBe(200);
+  const filter = new URLSearchParams({ q: title, stad: 'Delft', taal: 'ar' });
+  const end = new Date('2099-01-02T20:00Z');
+  const before = await agenda(filter, new Date(+end - 1), false);
+  expect(before.items.map(item => item.date)).toEqual(['2099-01-02']);
+  expect(before.cities).toContain('Delft');
+  expect((await agenda(filter, end, false)).items).toHaveLength(0);
+  expect((await agenda(new URLSearchParams({ q: title, taal: 'nl' }), new Date(), false)).items).toHaveLength(0);
+  await page.goto(`/?${filter}`);
+  const row = page.locator('a.event');
+  await expect(row).toHaveAccessibleName(/18:30.*Geannuleerd.*Delft.*Arabisch.*Volgende les: 8 januari/);
+  const label = row.getByText('Geannuleerd', { exact: true });
+  await expect(label).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(label).toHaveCSS('border-top-color', 'rgb(186, 129, 125)');
+  await expect(label).toHaveCSS('white-space', 'nowrap');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect(label).toHaveCSS('font-size', '12px');
+  await expect(row.locator('time').first()).toHaveCSS('text-decoration-line', 'line-through');
+  await checkWidths(page);
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(item.url);
+  const main = page.getByRole('main');
+  await expect(main).toContainText(/Geannuleerd.*De les van vrijdag 2 januari gaat niet door\./s);
+  await expect(main).toContainText(/Oorspronkelijke datum en tijd.*18:30.*21:00.*Delft/s);
+  await expect(main.locator('time.clock').first()).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(main).not.toContainText(/Kom allemaal|Mixlr/);
+  await expect(main).toContainText(/Geannuleerd.*15 januari.*Volgende lessen/s);
+  await expect(main.getByRole('button', { name: /Zet in agenda/ })).toHaveCount(3);
+  const later = page.locator('.following li');
+  await expect(later.first()).toContainText(/8 januari.*Singel 11.*Utrecht.*Nederlands/s);
+  await expect(later.first().locator('dt')).toHaveText(['Vrouwen op locatie', 'Mannen op locatie', 'Online te volgen']);
+  await expect(main.getByRole('link', { name: /YouTube/ })).toHaveAccessibleName(/8 januari 2099/);
+  await expect(later.nth(1).locator('dl')).toHaveCount(0);
+  await expect(later.last().locator('dd')).toHaveText(['Nee']);
+  await checkWidths(page);
+  for (const suffix of ['', '&agenda=google']) {
+    const stale = `${item.url}/2099-01-02.ics?les=${first}${suffix}`;
+    expect((await request.get(stale, { maxRedirects: 0 })).status()).toBe(404);
+    const valid = `${item.url}/2099-01-08.ics?les=2099-01-08${suffix}`;
+    expect((await request.get(valid, { maxRedirects: 0 })).status()).toBe(suffix ? 302 : 200);
+  }
+  expect((await patch(2, { reset: true })).status()).toBe(200);
+  await page.reload();
+  await expect(main).not.toContainText('2 januari gaat niet door');
+  await expect(main.getByRole('button', { name: /Zet in agenda.*1 januari/ })).toBeVisible();
+});
+
+test('one-off notice retains aliases and original time until expiry, with no actions', async ({ request, page }) => {
+  const title = `Wat kunnen we leren van de verhalen van de profeten? ${randomUUID()}`;
+  const a = await organisation(request, 'De Bron');
+  const b = await organisation(request, 'Partner');
+  const item = await createEvent(request, { title, date: '2099-01-01', startTime: '22:30', endTime: '01:15',
+    endDate: '2099-01-02', address: 'Singel 13', city: 'Delft', organiserIds: [a.id, b.id], spokenLanguages: ['nl'] });
+  expect((await agent(request, 'DELETE', `events/${item.key}`, { revision: 1, cancelled: true })).status()).toBe(200);
+  const filter = new URLSearchParams({ q: title, stad: 'Delft', taal: 'nl' });
+  const end = new Date('2099-01-02T00:15Z');
+  expect((await agenda(filter, new Date(+end - 1), false)).items).toHaveLength(1);
+  for (const past of [false, true]) expect((await agenda(filter, end, past)).items).toHaveLength(0);
+  const legacy = await request.get(`/agenda/${item.slug}`, { maxRedirects: 0 });
+  expect(legacy.headers().location).toBe(new URL(item.url).pathname);
+  await page.goto(`/?${filter}`);
+  await expect(page.locator('.event')).toHaveAccessibleName(/Geannuleerd.*Delft/);
+  await expect(page.locator('.event')).not.toContainText('Volgende les');
+  await checkWidths(page);
+  for (const link of item.urls) {
+    expect(await byPath(new URL(link).pathname, undefined, end)).toBeNull();
+    expect((await page.goto(link))?.status()).toBe(200);
+    await expect(page.locator('main')).toContainText('De lezing van donderdag 1 januari gaat niet door.');
+    await expect(page.locator('main')).not.toContainText(/Singel|Deelname|Volgende lessen/);
+    await expect(page.locator('main button')).toHaveCount(0);
+    for (const suffix of ['', '?agenda=google']) {
+      expect((await request.get(`${link}/2099-01-01.ics${suffix}`, { maxRedirects: 0 })).status()).toBe(404);
+    }
+  }
+  await checkWidths(page);
+});
+
+test('whole series expires once at the next confirmed slot and never rolls forward', async ({ request, page }) => {
+  const title = `Lessenreeks ${randomUUID()}`;
+  const item = await createEvent(request, { title, kind: 'Les', date: '2099-01-01',
+    recurrence: { frequency: 'weekly', exceptions: [{ date: '2099-01-01', cancelled: true }] } });
+  expect((await agent(request, 'DELETE', `events/${item.key}`, { revision: 1, cancelled: true })).status()).toBe(200);
+  const filter = new URLSearchParams({ q: title });
+  const path = new URL(item.url).pathname;
+  const end = new Date('2099-01-08T23:00Z');
+  expect((await agenda(filter, new Date(+end - 1), false)).items.map(item => item.date)).toEqual(['2099-01-08']);
+  expect((await agenda(filter, end, false)).items).toHaveLength(0);
+  expect(await byPath(path, undefined, end)).toBeNull();
+  expect(await byPath(path, '2099-01-08', end)).toBeNull();
+  await page.goto(`/?${filter}`);
+  const row = page.locator('.event');
+  await expect(row).toContainText('Geannuleerd');
+  await expect(row).not.toContainText('Volgende les');
+  await expect(row.locator('time')).toHaveCount(0);
+  await row.click();
+  await expect(page.locator('article')).toContainText(/Geannuleerd.*De resterende lessen gaan niet door.*8 januari/s);
+  await expect(page.locator('article')).not.toContainText(/Volgende lessen|Deelname|00:00/);
+  expect((await request.get(`${item.url}/2099-01-08.ics?les=2099-01-08`)).status()).toBe(404);
+  const ended = await createEvent(request, { date: '2099-01-01', recurrence: {
+    frequency: 'weekly', weeks: 1, exceptions: [{ date: '2099-01-01', cancelled: true }],
+  } });
+  expect((await agent(request, 'DELETE', `events/${ended.key}`, { revision: 1, cancelled: true })).status()).toBe(200);
+  expect((await request.get(ended.url)).status()).toBe(404);
+});
+
+test('a final cancellation stays on its new and former paths until silent withdrawal', async ({ request, page }) => {
+  const item = await createEvent(request, { kind: 'Les', date: '2099-01-01', recurrence: {
+    frequency: 'weekly', weeks: 2, exceptions: [{ date: '2099-01-08', cancelled: true }],
+  } });
+  const org = await organisation(request, 'De Bron');
+  const updated = await agent(request, 'PATCH', `events/${item.key}`, { revision: 1, changes: { organiserIds: [org.id] } });
+  const { url } = await updated.json();
+  const redirect = await request.get(item.url, { maxRedirects: 0 });
+  expect(redirect.headers().location).toBe(new URL(url).pathname);
+  await page.goto(item.url);
+  await expect(page.locator('article')).toContainText('De les van donderdag 8 januari gaat niet door.');
+  await expect(page.locator('article')).not.toContainText('Volgende lessen');
+  const path = new URL(url).pathname;
+  expect((await byPath(path, undefined, new Date('2099-01-02T10:00Z')))?.event).toMatchObject({
+    date: '2099-01-08', cancellation: 'date', following: undefined,
+  });
+  expect((await byPath(path, undefined, new Date('2099-01-09T10:00Z')))?.event.message).toBe('Deze lessenreeks is afgelopen.');
+  expect((await agent(request, 'DELETE', `events/${item.key}`, { revision: 2 })).status()).toBe(200);
+  for (const link of [item.url, url]) expect((await request.get(link, { maxRedirects: 0 })).status()).toBe(404);
 });
 
 test('stale calendar actions cannot select a replacement on the same day', async ({ request, page }) => {

@@ -57,7 +57,25 @@ test('channel cancellations require explicit withdrawal intent and the current r
     expect((await remove(2)).status()).toBe(409);
     expect((await remove(1)).status()).toBe(200);
     expect(await snapshotOf(item.key)).toMatchObject({ state: 'withdrawn', cancelled });
+    expect((await request.get(item.url)).status()).toBe(cancelled ? 200 : 404);
+  }
+});
+
+test('remove a cancellation once without reopening the withdrawn listing', async ({ request }) => {
+  for (const recurrence of [undefined, { frequency: 'weekly' as const }]) {
+    const item = await createEvent(request, { date: '2099-01-01', recurrence });
+    const path = `events/${item.key}`;
+    const remove = (revision: number) => agent(request, 'DELETE', path, { revision });
+    expect((await agent(request, 'DELETE', path, { revision: 1, cancelled: true })).status()).toBe(200);
+    expect((await remove(1)).status()).toBe(409);
+    expect((await agent(request, 'DELETE', path, { revision: 2, cancelled: true })).status()).toBe(409);
+    expect((await agent(request, 'PATCH', path, { revision: 2, changes: { title: 'Terug' } })).status()).toBe(409);
+    const removals = await Promise.all([remove(2), remove(2)]);
+    expect(removals.map(r => r.status()).sort()).toEqual([200, 409]);
+    expect(await snapshotOf(item.key)).toMatchObject({ state: 'withdrawn', cancelled: false, revision: 3 });
+    expect((await remove(3)).status()).toBe(409);
     expect((await request.get(item.url)).status()).toBe(404);
+    expect((await request.get(`/agenda/${item.slug}`, { maxRedirects: 0 })).status()).toBe(404);
   }
 });
 

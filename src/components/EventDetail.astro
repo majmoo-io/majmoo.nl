@@ -5,6 +5,7 @@ import { location, onlineOnly } from '@/catalog/location';
 import { clockChange, formatDay } from '@/catalog/schedule';
 import Attendance from '@/components/Attendance.astro';
 import CalendarAction from '@/components/CalendarAction.astro';
+import CancellationLabel from '@/components/CancellationLabel.astro';
 import EventAddress from '@/components/EventAddress.astro';
 import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
 import Wordmark from '@/components/Wordmark.astro';
@@ -18,9 +19,12 @@ const { event } = Astro.props;
 const past = event && !event.message && event.expiresAt.getTime() <= Date.now();
 const onlyOnline = event && onlineOnly(event);
 const later = event?.following ?? [];
+const reference = event?.cancellation ? later[0] : event;
 const sharedZone = later.every(onlineOnly) && later.some(item => item.startTime || item.endTime);
-const change = event && onlyOnline && sharedZone && clockChange(event, later);
+const change = reference && onlineOnly(reference) && sharedZone && clockChange(reference, later);
 const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
+const cancelledDate = (date: string) => `De ${event?.kind.toLowerCase()} van ${formatDay(date).toLowerCase()} gaat niet door.`;
+const originalPlace = event?.city || event?.locationName;
 ---
 
 <Site title={event?.title ?? 'Activiteit niet gevonden'} path={event?.publicPath} preview={event && eventPreview(event)}>
@@ -35,7 +39,12 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
           <img class="detail-art" src="/brand/moonrise.svg" alt="" />
           <h1 dir="auto">{event.title}</h1>
           {event.message ? <p class="description">{event.message}</p> : <>
-          <p>{event.kind}</p>
+          {event.cancellation ? (
+            <p class="notice">
+              <CancellationLabel />
+              <span>{event.cancellation === 'series' ? 'De resterende lessen gaan niet door.' : cancelledDate(event.display.date)}</span>
+            </p>
+          ) : <p>{event.kind}</p>}
           <div class="intro">
             {event.speakers.length > 0 && (
               <section>
@@ -53,8 +62,8 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
               </div>
             </section>
           </div>
-          <section>
-            <h2>{location(event) ? 'Tijd en locatie' : 'Datum en tijd'}</h2>
+          <section class:list={{ original: event.cancellation }}>
+            <h2>{event.cancellation ? 'Oorspronkelijke datum en tijd' : location(event) ? 'Tijd en locatie' : 'Datum en tijd'}</h2>
             <div class="detail-fact">
               <CalendarDays size={20} aria-hidden="true" />
               <div class="schedule">
@@ -86,7 +95,7 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
                   )}
                   {event.repetition && <RecurrenceLabel label={event.repetition} />}
                 </div>
-                {!past && <CalendarAction lesson={event} path={event.publicPath} />}
+                {!past && !event.cancellation && <CalendarAction lesson={event} path={event.publicPath} />}
               </div>
             </div>
             {onlyOnline ? (
@@ -94,10 +103,10 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
                 <Globe size={20} aria-hidden="true" />
                 <div>Alleen online</div>
               </div>
-            ) : location(event) && (
+            ) : (event.cancellation ? originalPlace : location(event)) && (
               <div class="detail-fact">
                 <MapPin size={20} aria-hidden="true" />
-                <div><EventAddress lesson={event} /></div>
+                <div>{event.cancellation ? <bdi>{originalPlace}</bdi> : <EventAddress lesson={event} />}</div>
               </div>
             )}
           </section>
@@ -107,11 +116,16 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
               <p class="description" dir="auto">{event.description}</p>
             </section>
           )}
-          <section class="attendance" aria-labelledby="attendance">
-            <h2 id="attendance">Deelname</h2>
-            <Attendance lesson={event} />
-          </section>
-          {later.length > 0 && (
+          {!event.cancellation && (
+            <section class="attendance" aria-labelledby="attendance">
+              <h2 id="attendance">Deelname</h2>
+              <Attendance lesson={event} />
+            </section>
+          )}
+          {event.laterCancelled?.map(lesson => (
+            <p class="notice"><CancellationLabel /><span>{cancelledDate(lesson.display.date)}</span></p>
+          ))}
+          {reference && later.length > 0 && (
             <section class="following">
               <h2><span>Volgende lessen{sharedZone && <span class="zone"> (Nederlandse tijd)</span>}</span></h2>
               {change && <p class="change">{change}</p>}
@@ -130,19 +144,21 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
                       </span>
                     )}
                     <div class="save-date"><CalendarAction lesson={lesson} path={event.publicPath} compact /></div>
-                    {location(lesson) !== location(event) && (
+                    {(lesson === reference || location(lesson) !== location(reference)) && (
                       <div class="changed-location">
                         {onlineOnly(lesson) ? 'Alleen online' : location(lesson)
                           ? <EventAddress lesson={lesson} /> : 'Locatie nog niet bekend'}
                       </div>
                     )}
-                    {!sameLanguages(lesson.spokenLanguages, event.spokenLanguages) && (
+                    {(lesson === reference || !sameLanguages(lesson.spokenLanguages, reference.spokenLanguages)) && (
                       <div class="changed-language">
                         <Languages size={16} aria-hidden="true" />
                         <span>{languageLabel(lesson.spokenLanguages)}: {languageList(lesson.spokenLanguages)}</span>
                       </div>
                     )}
-                    <Attendance lesson={lesson} comparedWith={event} />
+                    {lesson === reference ? (
+                      <div class="full-attendance"><Attendance lesson={lesson} /></div>
+                    ) : <Attendance lesson={lesson} comparedWith={reference} />}
                   </li>
                 ))}
               </ul>
@@ -191,6 +207,23 @@ const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
 </Site>
 
 <style>
+  .detail .notice {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 9px;
+    margin-top: 14px;
+    color: var(--foreground);
+    text-wrap: pretty;
+  }
+
+  section + .notice { margin-top: 28px }
+  .full-attendance { grid-column: 1 / -1; margin-top: 8px; font-size: 14px }
+
+  @media (width <= 580px) {
+    .detail .notice { font-size: 15px }
+  }
+
   .intro {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr));

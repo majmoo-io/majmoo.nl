@@ -1,0 +1,28 @@
+<span class="cancellation-label" dir="ltr">Geannuleerd</span>
+
+<style>
+  .cancellation-label {
+    display: inline-block;
+    padding: 2px 7px;
+    border: 1px solid #ba817d;
+    border-radius: 5px;
+    color: #e8a6a1;
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 670;
+    letter-spacing: 0;
+    white-space: nowrap;
+    vertical-align: 1px;
+  }
+
+  :global(h3) .cancellation-label {
+    vertical-align: middle;
+    position: relative;
+    top: -.1em;
+  }
+
+  @media (width <= 580px) {
+    .cancellation-label { font-size: 13px; padding-inline: 6px }
+    :global(h3) .cancellation-label { font-size: 12px }
+  }
+</style>

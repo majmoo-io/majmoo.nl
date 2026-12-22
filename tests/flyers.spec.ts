@@ -99,6 +99,19 @@ test('original flyer', async ({ request, page }) => {
   expect((await upload(request, listing.key, 4, png)).status()).toBe(409);
 });
 
+test('a cancellation page never exposes a withdrawn flyer by link, GET or HEAD', async ({ request, page }) => {
+  const listing = await createEvent(request, { date: '2099-01-01' });
+  const { flyerUrl } = await (await upload(request, listing.key, 1, png)).json();
+  await checkHead(request, flyerUrl, png);
+  expect((await agent(request, 'DELETE', `events/${listing.key}`, { revision: 2, cancelled: true })).status()).toBe(200);
+  await checkHead(request, flyerUrl);
+  expect((await request.get(flyerUrl)).status()).toBe(404);
+  expect((await upload(request, listing.key, 3, png)).status()).toBe(409);
+  expect((await page.goto(listing.url))?.status()).toBe(200);
+  await expect(page.getByText('Originele flyer')).toHaveCount(0);
+  await expect(page.locator('img[src^="/flyers/"]')).toHaveCount(0);
+});
+
 test('joint listing renders once and keeps one original across current and former share links', async ({ request, page }) => {
   const title = `Samen ${randomUUID()} 2027-01-15`;
   const a = await organisation(request, 'De Bron');

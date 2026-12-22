@@ -152,6 +152,10 @@ test('racing stream edits invalidate taps; a flyer revision keeps them valid and
     await sweep(store, api, now);
     expect(sent.at(-1)?.text).toContain('Geannuleerd');
     expect(sent.at(-1)?.reply_markup.inline_keyboard[0]).toHaveLength(2);
+    await db`update events set cancelled = false, revision = 6, revised_at = ${now}`;
+    await sweep(store, api, now);
+    expect(sent.at(-1)?.text).toBe('Dit concept is vervallen.');
+    expect((await store.load('new')).delivery).toEqual({ status: 'idle' });
     await sweep(store, api, new Date('2027-02-15T12:00Z'));
     const purged = await store.load('new');
     expect(purged.history).toEqual({});

@@ -1,14 +1,13 @@
 import type { APIRoute } from 'astro';
 import { calendarFile, calendarUid, googleCalendar } from '@/catalog/calendar';
-import { byPath } from '@/server/public-events';
+import { calendarEvent } from '@/server/public-events';
 
 export const GET: APIRoute = async ({ params, site, url }) => {
   const { org, slug, date } = params;
   const now = new Date();
-  const listing = await byPath(`/${org}/${slug}`, undefined, now);
-  const event = listing?.event;
+  const event = await calendarEvent(`/${org}/${slug}`, now);
   const headers = { 'Cache-Control': 'no-store' };
-  if (!event || event.message || event.expiresAt <= now) return new Response(null, { status: 404, headers });
+  if (!event || event.expiresAt <= now) return new Response(null, { status: 404, headers });
 
   // Source dates stay unique even when two starts share a Dutch date.
   // A cancellation can also free a source date for a different lesson.

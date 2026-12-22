@@ -60,6 +60,10 @@ test('a moved occurrence keeps its UID across refreshes and a cancellation disap
   expect(after.join('')).not.toContain(`${item.slug}-${day.add({ days: 7 })}`);
   const single = await request.get(`${item.url}/${moved}.ics?les=${date}`);
   expect(await single.text()).toContain(uid);
+  expect((await agent(request, 'DELETE', `events/${item.key}`, { revision: 2, cancelled: true })).status()).toBe(200);
+  expect((await feed(request)).join('')).not.toContain(item.slug);
+  expect((await request.get(`${item.url}/${moved}.ics?les=${date}`)).status()).toBe(404);
+  expect((await request.get(item.url)).status()).toBe(200);
 });
 
 const address = 'https://majmoo.nl/agenda.ics';
