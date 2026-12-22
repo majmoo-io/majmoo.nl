@@ -1,4 +1,4 @@
-# 0074: Show cancelled lessons on Majmoo.nl
+# 0076: Show cancelled lessons on Majmoo.nl
 
 Created by: GPT-6.3 Astra Fast
 Date: 2026-12-22

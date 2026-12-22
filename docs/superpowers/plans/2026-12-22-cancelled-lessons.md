@@ -84,4 +84,4 @@
 - [ ] Run `npm test -- tests/preview.test.ts` and `npm run e2e -- preview.spec.ts`; expect missing cancellation copy.
 - [ ] Prefix titles, descriptions and alt with status and date or series scope. Use the existing cover fields and content versioning. Verify ordinary and later-only previews remain unchanged.
 - [ ] Run `npm run check`, `npm test`, `npm run build`, `npm run e2e` and `E2E_BUILT=1 npm run e2e`. Require zero errors and review mobile and desktop screenshots and a reduced preview.
-- [ ] Commit `feat(previews): identify the cancelled date or series in shared links`. Verify the branch diff and record results in task 0074.
+- [ ] Commit `feat(previews): identify the cancelled date or series in shared links`. Verify the branch diff and record results in task 0076.
