@@ -115,7 +115,7 @@ function* regularDates(anchor: string, frequency: Rule['frequency'], from: strin
   }
 }
 
-function occurrence(details: Details, originalDate: string, change?: z.infer<typeof changes>): Occurrence {
+export function occurrence(details: Details, originalDate: string, change?: z.infer<typeof changes>): Occurrence {
   const date = change?.moveTo ?? originalDate;
   const offset = details.endDate && plain(details.date).until(plain(details.endDate)).days;
   const endDate = change?.endDate !== undefined ? change.endDate ?? undefined
