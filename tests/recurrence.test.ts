@@ -58,6 +58,19 @@ describe('reader schedule', () => {
     expect(readerSchedule(reset, lesson, start).dates[0].date).toBe(first);
   });
 
+  it.each([1, 2])('lets a publisher restore a future move after its original date in a %i-week course', weeks => {
+    const move = { date: first, moveTo: '2027-01-08', startTime: '18:30', city: 'Delft' };
+    const series = createSeries({ ...weekly, weeks, exceptions: [move] }, lesson, start);
+    const between = new Date('2027-01-07T10:00Z');
+    const cancelled = editSeries(series, lesson, lesson, update(first), between);
+    expect(() => editSeries(cancelled, lesson, lesson, {
+      recurrence: { exceptions: [{ date: first, reset: true }] },
+    }, between)).toThrow();
+    const restored = editSeries(cancelled, lesson, lesson, { recurrence: { exceptions: [move] } }, between);
+    expect(readerSchedule(restored, lesson, between)).toMatchObject({ cancelled: false, laterCancelled: [] });
+    expect(onDate(restored, lesson, move.moveTo)).toMatchObject({ originalDate: first, startTime: '18:30', city: 'Delft' });
+  });
+
   it('resolves a same-day replacement before expiry filtering, even if cancelled or moved away', () => {
     const replacement = { date: second, moveTo: first, startTime: '15:00', endTime: '16:00', city: 'Delft' };
     const series = createSeries({ ...weekly, exceptions: [cancel(first), replacement] }, lesson, start);
@@ -73,6 +86,27 @@ describe('reader schedule', () => {
     const after = readerSchedule(cancelled, lesson, later);
     expect(after.cancelled).toBe(false);
     expect(after.dates[0].date).toBe('2027-01-20');
+  });
+
+  it('reveals the still-live original cancellation if its later replacement moves away', () => {
+    const replacement = { date: second, moveTo: first, startTime: '20:00', city: 'Leiden' };
+    const series = createSeries({ ...weekly, exceptions: [cancel(first), replacement] }, lesson, start);
+    const during = new Date('2027-01-06T18:45Z');
+    const moved = editSeries(series, lesson, lesson, { recurrence: {
+      exceptions: [{ ...replacement, moveTo: '2027-01-07' }],
+    } }, during);
+    const result = readerSchedule(moved, lesson, during);
+    expect(result.cancelled).toBe(true);
+    expect(result.dates[0]).toMatchObject({ date: first, startTime: '19:30', city: 'Rotterdam' });
+    expect(readerSchedule(moved, lesson, new Date('2027-01-06T20:00Z')).dates[0].date).toBe('2027-01-07');
+  });
+
+  it('does not revive a missed bare cancellation when reconfirming with a later clock', () => {
+    const series = createSeries({ ...weekly, confirmEveryMonths: 1, exceptions: [cancel('2027-02-10')] }, lesson, start);
+    const late = new Date('2027-02-10T18:45Z');
+    const changed = { ...lesson, startTime: '20:00' };
+    const confirmed = editSeries(series, lesson, changed, { confirm: true }, late);
+    expect(readerSchedule(confirmed, changed, late).dates[0].date).toBe('2027-02-17');
   });
 
   it('keeps three confirmed lessons alongside notices in the next three slots only', () => {
@@ -106,6 +140,16 @@ describe('reader schedule', () => {
     const spring = { ...lesson, date: '2027-03-21', startTime: '02:30' };
     const gap = createSeries({ ...weekly, exceptions: [cancel('2027-03-28')] }, spring, start);
     expect(readerSchedule(gap, spring, start).laterCancelled).toEqual([]);
+  });
+
+  it('keeps only ongoing cancellation notices through their exact expiry after a stop', () => {
+    const series = createSeries({ ...weekly, exceptions: [cancel(first), cancel(second)] }, lesson, start);
+    const during = new Date('2027-01-06T18:45Z');
+    const stopped = editSeries(series, lesson, lesson, { stop: true }, during);
+    const beforeEnd = readerSchedule(stopped, lesson, new Date('2027-01-06T19:59:59.999Z'));
+    expect(beforeEnd).toMatchObject({ cancelled: true, dates: [{ date: first }], laterCancelled: [] });
+    expect(readerSchedule(stopped, lesson, new Date('2027-01-06T20:00Z')).dates).toEqual([]);
+    expect(readerSchedule(stopped, lesson, new Date('2027-01-13T19:00Z')).dates).toEqual([]);
   });
 
   it('does not backfill an overnight cancellation missed during a pause', () => {
