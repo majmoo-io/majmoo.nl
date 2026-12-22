@@ -1,6 +1,6 @@
 # Cancelled lessons and lectures on Majmoo.nl
 
-Someone checking an announcement before leaving home should find it where they saw it, understand which date is cancelled and see when they can attend next. The owner approved the agenda and detail mockups in [decision 0017](../../../decisions/accepted/0017-show-cancelled-lessons-in-place.md). The behaviour under **Proposed rules** is for review.
+Approved 2026-12-22. Someone checking an announcement before leaving home should find it where they saw it, understand which date is cancelled and see when they can attend next. See [decision 0017](../../../decisions/accepted/0017-show-cancelled-lessons-in-place.md).
 
 ## Approaches
 
@@ -31,7 +31,7 @@ The owner chose to [allow immediate removal](../../../decisions/accepted/0018-al
 
 The normal silent withdrawal flow retires any pending Telegram draft. A message already posted to WhatsApp needs manual correction. For a single date in a published series, the existing exception reset can restore the lesson.
 
-## Proposed rules
+## Public behaviour
 
 ### When a notice appears
 
