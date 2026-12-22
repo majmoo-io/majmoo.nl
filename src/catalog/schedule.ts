@@ -178,3 +178,16 @@ export function formatDay(value: string): string {
   });
   return day.charAt(0).toUpperCase() + day.slice(1);
 }
+
+type Slot = { display: DisplaySchedule };
+
+// Two distinct source dates can land on the same day in the Netherlands.
+export function sameDayTime(event: Slot & { following?: Slot[]; laterCancelled?: Slot[] }, lesson: Slot = event) {
+  const { date, startTime, startSeason, endTime, endSeason, endDate } = lesson.display;
+  const slots = [event, ...event.following ?? [], ...event.laterCancelled ?? []];
+  if (!slots.some(other => other !== lesson && other.display.date === date)) return '';
+  if (startTime) return ` om ${startTime} uur${startSeason ? ` ${startSeason}` : ''}`;
+  if (!endTime) return ' (zonder tijdstip)';
+  const day = endDate ? `${formatDay(endDate).toLowerCase()} ` : '';
+  return ` (tot ${day}${endTime} uur${endSeason ? ` ${endSeason}` : ''})`;
+}

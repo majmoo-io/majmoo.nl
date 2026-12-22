@@ -43,6 +43,23 @@ test('cancellation scopes survive long titles and replace practical details in t
   }
 });
 
+test('a shared Dutch day identifies the cancelled slot on the cover without advertising the confirmed time', () => {
+  const following = [{ ...event, date: '2026-12-27', originalDate: '2026-12-27', expiresAt: +event.expiresAt,
+    display: { date: '2026-12-27', startTime: '20:00' } }];
+  for (const [display, expected] of [
+    [event.display, 'om 18:20 uur'],
+    [{ date: '2026-12-27', endTime: '17:00' }, '(tot 17:00 uur)'],
+    [{ date: '2026-12-27' }, '(zonder tijdstip)'],
+  ] as const) {
+    const preview = eventPreview({ ...event, display, cancellation: 'date', following });
+    expect(preview.cover.date).toBe(`Zondag 27 december 2026 ${expected}`);
+    expect(preview.title).toContain(expected);
+    expect(preview.description).toContain(expected);
+    expect(preview.alt).toContain(expected);
+    expect(JSON.stringify(preview)).not.toMatch(/20:00|00:00|Amsterdam/);
+  }
+});
+
 test('date-only and online events omit absent details and misleading locations', () => {
   const bare = { ...event, display: { date: '2026-12-27' }, speakers: [], city: undefined };
   const preview = eventPreview(bare);

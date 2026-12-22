@@ -684,6 +684,47 @@ test.describe('Dutch lesson times', () => {
     }
   });
 
+  test('names the cancelled clock and the next confirmed clock on the same Dutch day', async ({ request, page }) => {
+    const title = `Twee lessen ${randomUUID()}`;
+    await createEvent(request, { title, kind: 'Les', date: '2099-01-01', startTime: '20:00', timeZone: 'Asia/Tokyo',
+      recurrence: { frequency: 'daily', until: '2099-01-02', exceptions: [
+        { date: '2099-01-01', cancelled: true }, { date: '2099-01-02', startTime: '01:00' },
+      ] } });
+    await page.goto(`/?${new URLSearchParams({ q: title })}`);
+    const row = page.locator('a.event');
+    await expect(row).toHaveAccessibleName(/12:00.*Geannuleerd.*Volgende les: 1 januari om 17:00 uur/);
+    await checkWidths(page);
+    await row.click();
+    await expect(page.locator('.notice')).toContainText('De les van donderdag 1 januari om 12:00 uur gaat niet door.');
+    await expect(page.getByRole('button', { name: /Zet in agenda.*1 januari 2099 om 17:00 uur/ })).toHaveCount(1);
+    await expect(page).toHaveTitle(/^Geannuleerd: donderdag 1 januari 2099 om 12:00 uur/);
+    for (const key of ['og:title', 'og:description', 'og:image:alt']) {
+      await expect(page.locator(`[property="${key}"]`)).toHaveAttribute('content', /^Geannuleerd: .*om 12:00 uur/);
+    }
+  });
+
+  test('identifies a later cancellation during the repeated Dutch hour', async ({ request, page }) => {
+    const item = await createEvent(request, { ...onlineOnly, kind: 'Les', date: '2099-10-24', startTime: '23:30',
+      timeZone: 'Atlantic/Cape_Verde', recurrence: { frequency: 'daily', until: '2099-10-25',
+        exceptions: [{ date: '2099-10-25', startTime: '00:30' }] } });
+    const result = await agent(request, 'PATCH', `events/${item.key}`, { revision: 1, changes: {
+      recurrence: { exceptions: [{ date: '2099-10-25', cancelled: true }] },
+    } });
+    expect(result.ok()).toBe(true);
+    await page.goto(item.url);
+    await expect(page.locator('.notice')).toContainText('De les van zondag 25 oktober om 02:30 uur wintertijd gaat niet door.');
+    await expect(page.getByRole('button', { name: /Zet in agenda.*02:30 uur zomertijd/ })).toHaveCount(1);
+    await expect(page).not.toHaveTitle(/Geannuleerd/);
+  });
+
+  test('keeps the affected kind on a later notice when the series changes', async ({ request, page }) => {
+    const item = await createEvent(request, { kind: 'Lezing', date: '2099-01-01',
+      recurrence: { frequency: 'weekly', exceptions: [{ date: '2099-01-08', cancelled: true }] } });
+    expect((await agent(request, 'PATCH', `events/${item.key}`, { revision: 1, changes: { kind: 'Les' } })).ok()).toBe(true);
+    await page.goto(item.url);
+    await expect(page.locator('.notice')).toContainText('De lezing van donderdag 8 januari gaat niet door.');
+  });
+
   test('explains a Dutch clock rollback inside a lesson instead of an apparent negative duration', async ({ request, page }) => {
     const listing = await createEvent(request, { ...onlineOnly, date: '2099-10-25', startTime: '00:45', endTime: '01:15',
       timeZone: 'UTC', recurrence: { frequency: 'weekly' } });
@@ -931,6 +972,7 @@ test('cancelled date stays in place after a move, with three usable later lesson
   await expect(label).toHaveCSS('font-size', '12px');
   await expect(row.locator('time').first()).toHaveCSS('text-decoration-line', 'line-through');
   await checkWidths(page);
+  await page.setViewportSize({ width: 320, height: 800 });
   await row.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(item.url);
@@ -943,6 +985,11 @@ test('cancelled date stays in place after a move, with three usable later lesson
   await expect(main.getByRole('button', { name: /Zet in agenda/ })).toHaveCount(3);
   const later = page.locator('.following li');
   await expect(later.first()).toContainText(/8 januari.*Singel 11.*Utrecht.*Nederlands/s);
+  const firstAction = later.first().getByRole('button', { name: /Zet in agenda.*8 januari/ });
+  await firstAction.press('Enter');
+  await expect(later.first().getByRole('link', { name: /Apple Agenda/ })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(firstAction).toBeFocused();
   await expect(later.first().locator('dt')).toHaveText(['Vrouwen op locatie', 'Mannen op locatie', 'Online te volgen']);
   await expect(main.getByRole('link', { name: /YouTube/ })).toHaveAccessibleName(/8 januari 2099/);
   await expect(later.nth(1).locator('dl')).toHaveCount(0);

@@ -2,7 +2,7 @@
 import { ArrowUpRight, CalendarDays, Languages } from 'lucide-react';
 import { languageLabel, languageList } from '@/catalog/languages';
 import { onlineOnly } from '@/catalog/location';
-import { dutchZone, formatDay } from '@/catalog/schedule';
+import { dutchZone, formatDay, sameDayTime } from '@/catalog/schedule';
 import CancellationLabel from '@/components/CancellationLabel.astro';
 import RecurrenceLabel from '@/components/RecurrenceLabel.astro';
 import type { PublicEvent } from '@/server/public-events';
@@ -65,7 +65,7 @@ const endDay = !startTime && endDate !== date
     {next && (
       <p class="next">
         <CalendarDays size={15} aria-hidden="true" />
-        <span>Volgende les: <time datetime={next.display.date}>{formatDay(next.display.date).split(' ').slice(1).join(' ')}</time></span>
+        <span>Volgende les: <time datetime={next.display.date}>{formatDay(next.display.date).split(' ').slice(1).join(' ')}</time>{sameDayTime(event, next)}</span>
       </p>
     )}
   </div>

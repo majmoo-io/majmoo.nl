@@ -2,7 +2,7 @@
 import { ArrowLeft, ArrowUpRight, CalendarDays, Globe, Languages, MapPin } from 'lucide-react';
 import { languageLabel, languageList, sameLanguages } from '@/catalog/languages';
 import { location, onlineOnly } from '@/catalog/location';
-import { clockChange, formatDay } from '@/catalog/schedule';
+import { clockChange, formatDay, sameDayTime } from '@/catalog/schedule';
 import Attendance from '@/components/Attendance.astro';
 import CalendarAction from '@/components/CalendarAction.astro';
 import CancellationLabel from '@/components/CancellationLabel.astro';
@@ -23,8 +23,12 @@ const reference = event?.cancellation ? later[0] : event;
 const sharedZone = later.every(onlineOnly) && later.some(item => item.startTime || item.endTime);
 const change = reference && onlineOnly(reference) && sharedZone && clockChange(reference, later);
 const fullDay = (date: string) => `${formatDay(date)} ${date.slice(0, 4)}`;
-const cancelledDate = (date: string) => `De ${event?.kind.toLowerCase()} van ${formatDay(date).toLowerCase()} gaat niet door.`;
 const originalPlace = event?.city || event?.locationName;
+
+function cancelledDate(event: PublicEvent, lesson: Pick<PublicEvent, 'kind' | 'display'> = event) {
+  const day = formatDay(lesson.display.date).toLowerCase();
+  return `De ${lesson.kind.toLowerCase()} van ${day}${sameDayTime(event, lesson)} gaat niet door.`;
+}
 ---
 
 <Site title={event ? eventTitle(event) : 'Activiteit niet gevonden'} path={event?.publicPath} preview={event && eventPreview(event)}>
@@ -42,7 +46,7 @@ const originalPlace = event?.city || event?.locationName;
           {event.cancellation ? (
             <p class="notice">
               <CancellationLabel />
-              <span>{event.cancellation === 'series' ? 'De resterende lessen gaan niet door.' : cancelledDate(event.display.date)}</span>
+              <span>{event.cancellation === 'series' ? 'De resterende lessen gaan niet door.' : cancelledDate(event)}</span>
             </p>
           ) : <p>{event.kind}</p>}
           <div class="intro">
@@ -123,7 +127,7 @@ const originalPlace = event?.city || event?.locationName;
             </section>
           )}
           {event.laterCancelled?.map(lesson => (
-            <p class="notice"><CancellationLabel /><span>{cancelledDate(lesson.display.date)}</span></p>
+            <p class="notice"><CancellationLabel /><span>{cancelledDate(event, lesson)}</span></p>
           ))}
           {reference && later.length > 0 && (
             <section class="following">

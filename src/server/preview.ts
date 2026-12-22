@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { onlineOnly } from '../catalog/location.ts';
-import { formatDay } from '../catalog/schedule.ts';
+import { formatDay, sameDayTime } from '../catalog/schedule.ts';
 import type { PublicEvent } from './public-events.ts';
 
 type Cover = {
@@ -65,10 +65,14 @@ function schedule(event: PublicEvent) {
   return { date: `${formatDay(date)} ${date.slice(0, 4)}`, details: compact(details, 140) };
 }
 
-function cancellationScope(event: PublicEvent) {
-  if (event.cancellation === 'series') return 'Geannuleerd: resterende lessen';
+function cancellationDate(event: PublicEvent) {
   const { date } = event.display;
-  return `Geannuleerd: ${formatDay(date).toLowerCase()} ${date.slice(0, 4)}`;
+  return `${formatDay(date)} ${date.slice(0, 4)}${sameDayTime(event)}`;
+}
+
+function cancellationScope(event: PublicEvent) {
+  return event.cancellation === 'series' ? 'Geannuleerd: resterende lessen'
+    : `Geannuleerd: ${cancellationDate(event).toLowerCase()}`;
 }
 
 export function eventTitle(event: PublicEvent) {
@@ -80,12 +84,11 @@ export function eventPreview(event: PublicEvent): Preview {
   const speakers = compact(event.speakers.join(', '), 220);
   const organisers = compact(event.organisers.map(org => org.name).join(', '), 220);
   if (event.cancellation) {
-    const { date } = event.display;
     const details = event.cancellation === 'series' ? 'De resterende lessen gaan niet door.'
       : `Deze ${event.kind.toLowerCase()} gaat niet door.`;
     const description = [cancellationScope(event), title, speakers, organisers].filter(Boolean).join(' · ');
     const card = preview(event.publicPath, compact(eventTitle(event), 260), description, {
-      kind: 'Geannuleerd', title, speakers, organisers, date: `${formatDay(date)} ${date.slice(0, 4)}`, details,
+      kind: 'Geannuleerd', title, speakers, organisers, date: cancellationDate(event), details,
     });
     return { ...card, alt: compact(description, 420) };
   }
