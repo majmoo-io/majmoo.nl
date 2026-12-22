@@ -1011,11 +1011,16 @@ test('one-off notice retains aliases and original time until expiry, with no act
   const title = `Wat kunnen we leren van de verhalen van de profeten? ${randomUUID()}`;
   const a = await organisation(request, 'De Bron');
   const b = await organisation(request, 'Partner');
-  const item = await createEvent(request, { title, date: '2099-01-01', startTime: '22:30', endTime: '01:15',
-    endDate: '2099-01-02', address: 'Singel 13', city: 'Delft', organiserIds: [a.id, b.id], spokenLanguages: ['nl'] });
+  // The archive expands every open series up to the test date. Keep the horizon short.
+  const year = new Date().getUTCFullYear() + 1;
+  const date = `${year}-01-01`;
+  const endDate = `${year}-01-02`;
+  const weekday = new Date(date).toLocaleDateString('nl-NL', { weekday: 'long', timeZone: 'UTC' });
+  const item = await createEvent(request, { title, date, startTime: '22:30', endTime: '01:15',
+    endDate, address: 'Singel 13', city: 'Delft', organiserIds: [a.id, b.id], spokenLanguages: ['nl'] });
   expect((await agent(request, 'DELETE', `events/${item.key}`, { revision: 1, cancelled: true })).status()).toBe(200);
   const filter = new URLSearchParams({ q: title, stad: 'Delft', taal: 'nl' });
-  const end = new Date('2099-01-02T00:15Z');
+  const end = new Date(`${endDate}T00:15Z`);
   expect((await agenda(filter, new Date(+end - 1), false)).items).toHaveLength(1);
   for (const past of [false, true]) expect((await agenda(filter, end, past)).items).toHaveLength(0);
   const legacy = await request.get(`/agenda/${item.slug}`, { maxRedirects: 0 });
@@ -1027,11 +1032,11 @@ test('one-off notice retains aliases and original time until expiry, with no act
   for (const link of item.urls) {
     expect(await byPath(new URL(link).pathname, undefined, end)).toBeNull();
     expect((await page.goto(link))?.status()).toBe(200);
-    await expect(page.locator('main')).toContainText('De lezing van donderdag 1 januari gaat niet door.');
+    await expect(page.locator('main')).toContainText(`De lezing van ${weekday} 1 januari gaat niet door.`);
     await expect(page.locator('main')).not.toContainText(/Singel|Deelname|Volgende lessen/);
     await expect(page.locator('main button')).toHaveCount(0);
     for (const suffix of ['', '?agenda=google']) {
-      expect((await request.get(`${link}/2099-01-01.ics${suffix}`, { maxRedirects: 0 })).status()).toBe(404);
+      expect((await request.get(`${link}/${date}.ics${suffix}`, { maxRedirects: 0 })).status()).toBe(404);
     }
   }
   await checkWidths(page);
