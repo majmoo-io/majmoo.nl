@@ -376,6 +376,12 @@ test('a historical address redirects to the current one, also with a date, and k
   const cover = await request.get(`/og${encodeURI(old)}.jpg`);
   expect(cover.status()).toBe(200);
   expect(cover.headers()['content-type']).toBe('image/jpeg');
+  const datedMove = await request.get(`/og${encodeURI(old)}/${date}.jpg`, { maxRedirects: 0 });
+  expect(datedMove.status()).toBe(302);
+  expect(datedMove.headers().location).toMatch(new RegExp(`^/og${canonical}/${date}\\.jpg\\?v=[a-f0-9]+$`));
+  const datedCover = await request.get(`/og${encodeURI(old)}/${date}.jpg`);
+  expect(datedCover.status()).toBe(200);
+  expect(datedCover.headers()['content-type']).toBe('image/jpeg');
 });
 
 test('one series key controls exceptions, confirmation, lookup by actual date and stopping', async ({ request }) => {
