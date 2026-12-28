@@ -8,7 +8,10 @@ async function currentPreview(path: string) {
   const [org, slug, date, extra] = path.split('/');
   if (!org || !slug || extra !== undefined) return;
   const listing = await byPath(`/${org}/${slug}`, date);
-  if (listing?.event.publicPath === `/${path}`) return eventPreview(listing.event);
+  if (!listing) return;
+  // A retired address sends old link previews to the current cover.
+  if (listing.historical) return { ...eventPreview(listing.event), historical: true };
+  if (listing.event.publicPath === `/${path}`) return eventPreview(listing.event);
 }
 
 const covers = new Map<string, Promise<Buffer>>();
@@ -31,6 +34,10 @@ export const GET: APIRoute = async ({ params, url, request }) => {
   const path = params.path ?? '';
   // Recheck publication and the effective lesson even on a cache hit
   const preview = await currentPreview(path);
+  if (preview && 'historical' in preview) {
+    headers.set('Location', encodeURI(preview.imagePath));
+    return new Response(null, { status: 302, headers });
+  }
   if (!preview || preview.imagePath !== `/og/${path}.jpg?v=${url.searchParams.get('v')}`) {
     return new Response(null, { status: 404, headers });
   }

@@ -44,10 +44,11 @@ test('agenda and archive have distinct covers independent of filters', async ({ 
   expect(JSON.stringify(agenda.tags)).not.toContain('privé');
 });
 
-test('Arabic event paths resolve to their own dated cover without a placeholder time', async ({ page, request }) => {
+test('Arabic titles keep a clean address and their own dated cover', async ({ page, request }) => {
   const event = await createEvent(request, { title: 'الدرس الأول', date: '2099-12-19', kind: 'Les' });
   const path = new URL(event.url).pathname;
-  expect(decodeURIComponent(path)).toContain('الدرس');
+  expect(path).toMatch(/^\/agenda\/activiteit/);
+  expect(path).not.toContain('%');
   const { tags, local } = await card(page, event.url, path);
   expect(local).toContain(`/og${path}.jpg`);
   expect(tags['og:image:alt']).toContain('الدرس الأول');

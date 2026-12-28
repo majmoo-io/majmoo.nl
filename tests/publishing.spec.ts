@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { db } from '../src/server/db.ts';
-import { eventOrganisers, events, eventSpeakers } from '../src/server/schema.ts';
+import { eventOrganisers, eventPaths, events, eventSpeakers } from '../src/server/schema.ts';
 import { agent, createEvent, organisation } from './agent.ts';
 
 const emptyDetails = {
@@ -336,16 +336,46 @@ test('membership edits keep bookmarks and recover primary order', async ({ reque
   expect(await (await edit(4, [a.id, b.id])).json()).toMatchObject({ urls });
 });
 
-test('readable paths support accents, Arabic, reserved names and UUID-shaped titles', async ({ request }) => {
+test('readable paths are ASCII, support accents, reserved names and UUID-shaped titles', async ({ request }) => {
   const id = randomUUID();
   const org = await organisation(request, 'API');
   const organised = await createEvent(request, {
     organiserIds: [org.id], title: `Één / les: درس! ${id}`,
   });
-  const path = `/${org.slug}/een-les-درس-${id}`;
-  expect(decodeURI(new URL(organised.url).pathname)).toBe(path);
+  expect(new URL(organised.url).pathname).toBe(`/${org.slug}/een-les-${id}`);
   const ambiguous = await createEvent(request, { title: organised.slug });
   expect(new URL(ambiguous.url).pathname).toBe(`/agenda/activiteit-${organised.slug}`);
+  // The shared /agenda namespace may already hold these names from earlier runs.
+  const folded = await createEvent(request, { title: 'Dalil ı İstanbul ʿAmr' });
+  expect(new URL(folded.url).pathname).toMatch(/^\/agenda\/dalil-i-istanbul-amr(-\d{4}-\d{2}-\d{2}(-\d+)?)?$/);
+  const arabic = await createEvent(request, { title: 'الدرس الأول' });
+  expect(new URL(arabic.url).pathname).toMatch(/^\/agenda\/activiteit(-\d{4}-\d{2}-\d{2}(-\d+)?)?$/);
+});
+
+test('a historical address redirects to the current one, also with a date, and keeps its cover', async ({ request }) => {
+  // A past series, so that a dated archive link exists.
+  const date = '2021-02-03';
+  const item = await createEvent(request, { title: `Oud ${randomUUID()}`, date: '2021-01-06',
+    recurrence: { frequency: 'weekly', confirmEveryMonths: 1 } });
+  await db.update(events).set({ recurrence: sql`${events.recurrence} || jsonb_build_object(
+    'publishedAt', ${Date.parse('2021-01-07T10:00Z')}::bigint, 'confirmedFrom', '2021-01-07')` })
+    .where(eq(events.key, item.key));
+  // Unique per run, as the old function would have produced it.
+  const old = `/agenda/oud-ʿpad-${item.key}`;
+  await db.insert(eventPaths).values({ path: old, eventKey: item.key, position: null });
+  const canonical = new URL(item.url).pathname;
+  const redirect = await request.get(encodeURI(old), { maxRedirects: 0 });
+  expect(redirect.status()).toBe(302);
+  expect(redirect.headers().location).toBe(canonical);
+  const dated = await request.get(`${encodeURI(old)}/${date}`, { maxRedirects: 0 });
+  expect(dated.status()).toBe(302);
+  expect(dated.headers().location).toBe(`${canonical}/${date}`);
+  const moved = await request.get(`/og${encodeURI(old)}.jpg`, { maxRedirects: 0 });
+  expect(moved.status()).toBe(302);
+  expect(moved.headers().location).toMatch(new RegExp(`^/og${canonical}\\.jpg\\?v=[a-f0-9]+$`));
+  const cover = await request.get(`/og${encodeURI(old)}.jpg`);
+  expect(cover.status()).toBe(200);
+  expect(cover.headers()['content-type']).toBe('image/jpeg');
 });
 
 test('one series key controls exceptions, confirmation, lookup by actual date and stopping', async ({ request }) => {
