@@ -25,6 +25,12 @@ async function insertUnsafePaths(db: Query) {
   }
   await db`insert into event_organisers (event_key, organisation_id, position, name)
     values ('dalil', ${org.id}, 0, 'Dr. Mesut Süzen Hocamızın Dersleri')`;
+  // One event listed under two unsafe organisers keeps both positions.
+  await db`insert into organisations (name, slug) values ('Centrum ı', 'centrum-ı'), ('Centrum ø', 'centrum-ø')`;
+  await db`insert into events (key, title, kind, date, sort_at, expires_at)
+    values ('tweeling', 'Tweeling', 'Les', '2027-02-03', now(), now())`;
+  await db`insert into event_paths (path, event_key, position) values
+    ('/centrum-ı/tweeling-ʿles', 'tweeling', 0), ('/centrum-ø/tweeling-ʿles', 'tweeling', 1)`;
   // A retired address keeps pointing at the event and must stay untouched.
   await db`insert into event_paths (path, event_key, position) values ('/oud-ı/dalil', 'dalil', null)`;
 }
@@ -54,7 +60,14 @@ async function expectReAddressed(db: Query) {
     // a title without Latin letters falls back to the dated activity name
     { path: '/dawahnl/activiteit-2027-02-03', position: 0 },
     { path: '/dawahnl/الدرس', position: null },
+    // both active paths of one event are moved and keep their positions
+    { path: '/centrum-i/tweeling-les', position: 0 },
+    { path: '/centrum-o/tweeling-les', position: 1 },
+    { path: '/centrum-ı/tweeling-ʿles', position: null },
+    { path: '/centrum-ø/tweeling-ʿles', position: null },
   ]));
+  expect(await db`select path, position from event_paths where event_key = 'tweeling' and position is not null order by position`)
+    .toEqual([{ path: '/centrum-i/tweeling-les', position: 0 }, { path: '/centrum-o/tweeling-les', position: 1 }]);
   expect(await db`select count(*)::int as n from event_paths where position is not null and path !~ '^/[a-z0-9-]+/[a-z0-9-]+$'`)
     .toEqual([{ n: 0 }]);
   expect(await db`select count(*)::int as n from organisations where slug !~ '^[a-z0-9-]+$'`).toEqual([{ n: 0 }]);
@@ -97,7 +110,7 @@ for (const populated of [false, true]) {
         if (populated) {
           expect(await db`select address, city from events where key = 'blank'`).toEqual([{ address: null, city: null }]);
           expect((await db`select slug from organisations order by slug`).map(r => r.slug))
-            .toEqual(['centrum', 'centrum-2', 'dr-mesut-suzen-hocamizin-dersleri', 'nieuw']);
+            .toEqual(['centrum', 'centrum-2', 'centrum-i', 'centrum-o', 'dr-mesut-suzen-hocamizin-dersleri', 'nieuw']);
           const [event] = await db`select e.*, p.path, o.organisation_id, o.name, o.description as snapshot, o.socials,
             s.name as speaker from events e join event_paths p on p.event_key=e.key and p.position=0
             join event_organisers o on o.event_key=e.key and o.position=0 join event_speakers s on s.event_key=e.key where e.key = 'les'`;
