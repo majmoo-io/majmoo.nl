@@ -1,0 +1,63 @@
+# 0081: Make every agenda link URL-safe
+
+Created by: Sonnet 5.5
+Date: 2026-12-28
+Context: [decision 0004](../decisions/accepted/0004-readable-agenda-links.md), [task 0003](done/0003-stable-type-and-readable-urls.md), `event_path_segment` in `drizzle/0003_event_paths.sql`, `reservePaths` in `src/server/event-paths.ts`, historical-path redirect in `src/pages/[org]/[slug]/[...date].astro`
+
+WhatsApp previews for `/dr-mesut-suzen-hocamızın-dersleri/dalil-al-talib` keep losing their image. The address contains `ı`, which WhatsApp handles badly when pasted raw. `event_path_segment` folds Latin accents but deliberately keeps every other letter, so Arabic and letters such as `ı` and `ʿ` reach public addresses.
+
+Goal: every public address uses only `a-z`, `0-9` and hyphens. Existing addresses that fall outside that move to a clean address and the old one redirects to it. Event and organiser addresses use the same function, so both are covered.
+
+## Design (approved 2026-12-28)
+
+- Replace `event_path_segment` through a new migration. Fold accents as today, add letters that do not decompose (`ı→i`, `ß→ss`, `ø→o`, `ł→l`, `đ→d`, `æ→ae`, `œ→oe`), and replace any run of characters outside `a-z0-9` with one hyphen. Drop Arabic and other non-Latin letters. An empty result falls back to `activiteit` or `organisatie`, as it does today.
+- Do not depend on the database locale. Today `[:alnum:]` depends on it.
+- Existing addresses are permanent. The migration only re-addresses the ones that are not URL-safe (inventory below). The old path stays in `event_paths` with no position, so the existing historical-path handling redirects it.
+- Organiser addresses: `organisations.slug` for `Dr. Mesut Süzen Hocamızın Dersleri` changes the same way. Its events get a new active path and keep the old one as history.
+- Withdrawn paths stay reserved, so a new address cannot collide with one.
+
+## Inventory of public addresses on 2026-12-28
+
+Taken from the live agenda and archive. Addresses marked **change** contain characters outside `a-z0-9-`.
+
+| Address | Safe? |
+| --- | --- |
+| `/dawahnl/a-life-dedicated-to-tawheed-and-the-sunnah` | yes |
+| `/dawahnl/de-6-fundamenten` | yes |
+| `/dr-mesut-suzen-hocamızın-dersleri/al-aqida-al-tahawiyya` | **change** (organiser) |
+| `/dr-mesut-suzen-hocamızın-dersleri/dalil-al-talib` | **change** (organiser) |
+| `/masjid-al-imaan/winterdawrah-dag-1` | yes |
+| `/masjid-al-imaan/winterdawrah-dag-2` | yes |
+| `/masjid-al-mukaram/conferentie-dag-2` | yes |
+| `/masjid-al-mukaram/conferentie-dag-3` | yes |
+| `/masjid-al-mukaram/de-kenmerken-van-hervorming-bij-ahl-as-sunnah-wal-jamaʿah` | **change** (`ʿ`) |
+| `/masjid-al-mukaram/de-nachtreis-en-hemelvaart-al-isra-wal-mi-raj-deel-2` | yes |
+| `/masjid-al-mukaram/de-reis-van-de-profeet-naar-ta-if` | yes |
+| `/masjid-al-mukaram/het-bekeringsverhaal-van-abu-dharr-al-ghifari` | yes |
+| `/masjid-al-mukaram/het-bekeringsverhaal-van-salman-al-farisi` | yes |
+| `/moskee-al-ihsane/etiquette-van-een-moslim` | yes |
+| `/moskee-al-karama/dawrahconferentie-dag-1` | yes |
+| `/moskee-al-karama/dawrahconferentie-dag-2` | yes |
+| `/moskee-al-karama/dawrahconferentie-dag-3` | yes |
+| `/moskee-arrabitha-al-islamia/een-gezellige-avond` | yes |
+| `/moskee-el-hijra/handvatten-vanuit-de-islam-voor-hedendaagse-problemen` | yes |
+| `/moskee-el-oumma/mijn-islamitische-identiteit` | yes |
+| `/stichting-oelfa/belangrijke-lessen-voor-de-gehele-gemeenschap` | yes |
+
+Dated occurrence links (`/<org>/<slug>/YYYY-MM-DD`, `.ics`) follow their parent address. Previously shared links are not listed. The migration must read `event_paths` in production, which also holds withdrawn and historical rows, and report the final old-to-new mapping before and after.
+
+## Remaining
+
+- [ ] Query production `event_paths` and `organisations` for the complete list, including withdrawn and historical rows, and replace the table above if it differs
+- [ ] Write failing tests: ASCII-only output, `ı`, `ʿ`, Arabic-only title, accents, reserved names, UUID-shaped titles, and the existing Arabic path tests (`tests/publishing.spec.ts`, `tests/preview.spec.ts`) updated
+- [ ] New migration replacing `event_path_segment`, re-addressing non-safe event and organiser paths, and keeping old paths as history
+- [ ] Check redirects: old event address, old organiser address, dated occurrence links, `/og/...` and `.ics` for the old address
+- [ ] Decide whether the historical redirect should be 301 instead of 302
+- [ ] README note on the address rules; new decision superseding the Arabic part of 0004
+- [ ] Run the full test suite and CI, then deploy and verify old and new links live
+- [ ] Re-share the Dalil al-Talib link in WhatsApp and check the preview image holds
+- [ ] Optional: long-lived caching (`immutable`) for `/og/...` images, as a separate change
+
+## Scratchpad
+
+- Sonnet 5.5: created task after the user approved the design. Confirmed the old path of an event already redirects (302) through `byPath` when `event_paths.position` is null. Inventory taken from the homepage and archive HTML: 21 events, 3 not URL-safe.
