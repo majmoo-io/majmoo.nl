@@ -46,7 +46,8 @@ BEGIN
     first_segment := split_part(address.path, '/', 2);
     IF renamed ? first_segment THEN
       first_segment := renamed ->> first_segment;
-    ELSE
+    ELSIF first_segment <> 'agenda' THEN
+      -- /agenda is the shared namespace of events without an organiser.
       first_segment := coalesce(nullif(event_path_segment(first_segment), ''), 'organisatie');
       IF first_segment IN ('agenda', 'afgelopen', 'api', 'brand', 'flyers') THEN
         first_segment := first_segment || '-organisatie';
@@ -56,6 +57,9 @@ BEGIN
     base := nullif(event_path_segment(split_part(address.path, '/', 3)), '');
     IF base IS NULL THEN
       base := 'activiteit-' || to_char(address.date, 'YYYY-MM-DD');
+    ELSIF first_segment = 'agenda' AND base ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN
+      -- Bare UUIDs under /agenda are reserved for legacy redirects.
+      base := 'activiteit-' || base;
     END IF;
 
     -- Positions of one event keep the same name when their organisers allow it.

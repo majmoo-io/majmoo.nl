@@ -6,6 +6,8 @@ import postgres from 'postgres';
 type Query = postgres.TransactionSql;
 
 // Paths as the old function wrote them: non-Latin letters, dotless i and modifier letters survived.
+const uuidTitle = randomUUID();
+
 async function insertUnsafePaths(db: Query) {
   const events: [string, string, string | null][] = [
     ['dalil', 'Dalil al-Talib', '/dr-mesut-suzen-hocamızın-dersleri/dalil-al-talib'],
@@ -25,6 +27,15 @@ async function insertUnsafePaths(db: Query) {
   }
   await db`insert into event_organisers (event_key, organisation_id, position, name)
     values ('dalil', ${org.id}, 0, 'Dr. Mesut Süzen Hocamızın Dersleri')`;
+  // The bare UUID namespace under /agenda stays reserved for legacy redirects.
+  await db`insert into events (key, title, kind, date, sort_at, expires_at)
+    values ('uuidtitel', 'Titel', 'Les', '2027-02-03', now(), now())`;
+  await db`insert into event_paths (path, event_key, position)
+    values (${`/agenda/ʿ${uuidTitle}`}, 'uuidtitel', 0)`;
+  // The shared /agenda namespace is not an organiser and keeps its name.
+  await db`insert into events (key, title, kind, date, sort_at, expires_at)
+    values ('agendaar', 'Zonder organisator', 'Les', '2027-02-03', now(), now())`;
+  await db`insert into event_paths (path, event_key, position) values ('/agenda/الدرس', 'agendaar', 0)`;
   // One event listed under two unsafe organisers keeps both positions.
   await db`insert into organisations (name, slug) values ('Centrum ı', 'centrum-ı'), ('Centrum ø', 'centrum-ø')`;
   await db`insert into events (key, title, kind, date, sort_at, expires_at)
@@ -61,6 +72,10 @@ async function expectReAddressed(db: Query) {
     { path: '/dawahnl/activiteit-2027-02-03', position: 0 },
     { path: '/dawahnl/الدرس', position: null },
     // both active paths of one event are moved and keep their positions
+    { path: '/agenda/activiteit-2027-02-03', position: 0 },
+    { path: '/agenda/الدرس', position: null },
+    { path: `/agenda/activiteit-${uuidTitle}`, position: 0 },
+    { path: `/agenda/ʿ${uuidTitle}`, position: null },
     { path: '/centrum-i/tweeling-les', position: 0 },
     { path: '/centrum-o/tweeling-les', position: 1 },
     { path: '/centrum-ı/tweeling-ʿles', position: null },
