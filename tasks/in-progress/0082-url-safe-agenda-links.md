@@ -1,4 +1,4 @@
-# 0081: Make every agenda link URL-safe
+# 0082: Make every agenda link URL-safe
 
 Created by: Sonnet 5.5
 Date: 2026-12-28
@@ -48,7 +48,7 @@ Dated occurrence links (`/<org>/<slug>/YYYY-MM-DD`, `.ics`) follow their parent 
 
 ## Remaining
 
-- [ ] Query production `event_paths` and `organisations` for the complete list, including withdrawn, hidden and historical rows, and replace the table above if it differs. The table covers only the publicly visible events found in the live agenda and archive; the migration also moves any other unsafe active row, so read the old-to-new mapping from production before and after (needs the user's approval; do before the rollout)
+- [x] Query production `event_paths` and `organisations` for the complete list. Result: 5 active rows moved, the 3 visible events plus 2 withdrawn Mukaram events with Arabic addresses, and one organiser
 - [x] Write failing tests: ASCII-only output, `ı`, `ʿ`, Arabic-only title, accents, reserved names, UUID-shaped titles, and the existing Arabic path tests (`tests/publishing.spec.ts`, `tests/preview.spec.ts`) updated
 - [x] New migration replacing `event_path_segment`, re-addressing non-safe event and organiser paths, and keeping old paths as history (`drizzle/0016_url_safe_paths.sql`)
 - [x] Check redirects: old event address, old organiser address, dated occurrence links, `/og/...` and `.ics` for the old address
@@ -56,7 +56,7 @@ Dated occurrence links (`/<org>/<slug>/YYYY-MM-DD`, `.ics`) follow their parent 
 - [x] README note on the address rules; new decision 0019 extending 0004 and replacing its earlier handling of letters
 - [x] Run the full test suite locally (`npm test`, `npx playwright test`, `npm run check`)
 - [x] Final review fixes: decision 0019 claim about the 3 events and header (`Extends`), advisory lock in migration 0016, dated `.ics` of an old address tested
-- [ ] Production rollout (needs the user's approval): take a database backup, run `npm run db:migrate` through the normal deploy, then verify live: the three non-safe addresses redirect (302) to the new ones, the new addresses return 200 with `og:url` and `og:image` in plain ASCII, `agenda.ics` still has 62 UIDs with unchanged UIDs, the homepage links use the new addresses, and CI is green
+- [x] Production rollout: checked the daily backup, saved the two tables, applied 0016 as the migration role, signed and pushed the image pin, verified live
 - [ ] Re-share the Dalil al-Talib link in WhatsApp and check the preview image holds (the user does this after the rollout)
 - [ ] Optional: long-lived caching (`immutable`) for `/og/...` images, as a separate change
 
@@ -65,3 +65,4 @@ Dated occurrence links (`/<org>/<slug>/YYYY-MM-DD`, `.ics`) follow their parent 
 - Sonnet 5.5: created task after the user approved the design. Confirmed the old path of an event already redirects (302) through `byPath` when `event_paths.position` is null. Inventory taken from the homepage and archive HTML: 21 events, 3 not URL-safe.
 - Sonnet 5.5: Task 3 docs. Added README note on address rules and decision 0019 (0004 stays accepted, gets an `Extended by` link). Decision notes that the 3 publicly visible events moving (two under the Dr. Mesut organiser, the jamaʿah event) are the expected visible effect, not a complete list. Added the missing dated old cover test (`/og<old>/<date>.jpg` gives 302 keeping the date, target is image/jpeg); it passed at once, as the route already handled it. Moved the task to `in-progress` because the production rollout and the WhatsApp re-share are still open and need the user's approval. Not touched: production database, deploy.
 - Sonnet 5.5: final-review fix wave. Decision 0019 and this task now say the 3 events are the publicly visible ones and that the migration moves any unsafe active row, so the mapping must be read from production before and after. 0019 header is `Extends: 0004` (0004 stays accepted; its `Extended by` line reworded). Migration 0016 takes `pg_advisory_xact_lock(hashtext('majmoo.event-paths'))`, the same key as `reservePaths`; `tests/migration.spec.ts` passes. The historical-address test also checks the dated `.ics` of an old address (200, `text/calendar`, `URL:` canonical); it needs a future event, since past lessons return 404, so the test creates a second one. `npm run check` is clean.
+- Sonnet 5.5: production rollout approved by the user. Merged e244277 to main; CI run 52276641388 passed. Read-only baseline: 5 unsafe active rows (al-aqida-al-tahawiyya, dalil-al-talib, lezing-2026-12-30, and the withdrawn 12-28 and 12-29 isha events), one unsafe organiser slug, no collisions, 16 journal entries, daily backup 7h old, 62 calendar UIDs. Saved a data-only copy of event_paths and organisations. Applied only 0016 with majmoo_migrate over verified TLS through a loopback tunnel after confirming all 16 applied hashes matched the files. Result: no unsafe active rows or slugs, active paths 28 (unchanged), total 33 (old paths kept), no duplicate positions; the two withdrawn events took a -2 suffix. Signed deploy commit 9378cc1 on 8f18003, verified against the live trust key, one line changed in three rendered workloads, server dry run passed. Flux verified and applied it; agenda, channel and umami run sha-e244277 (index sha256:f91137b8...) with zero restarts. Live: old pages, dated links and /og images answer 302 to the new addresses, the new previews are ASCII with a 58 KB JPEG, old and new .ics return the same UID, 62 UIDs identical, homepage, archive and privacy 200. Rollback: restore the previous image pin in a new signed commit; the migration is additive, keep it.

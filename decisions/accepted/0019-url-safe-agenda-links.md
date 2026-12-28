@@ -2,7 +2,7 @@
 
 Created by: Sonnet 5.5
 Date: 2026-12-28
-Context: [Task 0081](../../tasks/in-progress/0081-url-safe-agenda-links.md), `event_path_segment` in `drizzle/0016_url_safe_paths.sql`
+Context: [Task 0081](../../tasks/in-progress/0082-url-safe-agenda-links.md), `event_path_segment` in `drizzle/0016_url_safe_paths.sql`
 Extends: [0004](0004-readable-agenda-links.md)
 
 ## Context
