@@ -8,7 +8,7 @@
 
 **Tech Stack:** PostgreSQL, drizzle migrations, Playwright specs (`tests/*.spec.ts`), Astro.
 
-**Spec:** `tasks/0081-url-safe-agenda-links.md` (section "Design (approved 2026-12-28)")
+**Spec:** `tasks/in-progress/0081-url-safe-agenda-links.md` (section "Design (approved 2026-12-28)")
 
 ## Global Constraints
 
@@ -133,7 +133,7 @@ git commit -m "test(links): cover ASCII addresses and redirects from old ones"
 **Files:**
 - Modify: `README.md` (section on addresses and the publishing API `url`)
 - Create: `decisions/accepted/0016-url-safe-agenda-links.md` (use the next free number across `decisions/**`; copy `decisions/TEMPLATE.md`; header `Supersedes: 0004` for the Arabic part only, and add `Extended by` to 0004)
-- Modify: `tasks/0081-url-safe-agenda-links.md` (tick items, move through `in-progress` to `done`)
+- Modify: `tasks/in-progress/0081-url-safe-agenda-links.md` (tick items, move through `in-progress` to `done`)
 
 - [ ] **Step 1: Write the README note**: addresses contain only `a-z`, `0-9` and hyphens; non-Latin letters are dropped; an address is permanent after creation; to get a clean address, give the first title in Latin letters and set the full title by correction afterwards.
 - [ ] **Step 2: Write the decision** with context (WhatsApp preview and raw non-ASCII links), decision, alternatives (percent-encoding only, transliterating Arabic, leaving old links), consequences (old links redirect, unreadable Arabic-only titles fall back to `activiteit`).

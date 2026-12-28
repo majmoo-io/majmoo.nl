@@ -2,7 +2,7 @@
 
 Created by: Sonnet 5.5
 Date: 2026-12-28
-Context: [decision 0004](../decisions/accepted/0004-readable-agenda-links.md), [task 0003](done/0003-stable-type-and-readable-urls.md), `event_path_segment` in `drizzle/0003_event_paths.sql`, `reservePaths` in `src/server/event-paths.ts`, historical-path redirect in `src/pages/[org]/[slug]/[...date].astro`
+Context: [decision 0004](../../decisions/accepted/0004-readable-agenda-links.md), [decision 0019](../../decisions/accepted/0019-url-safe-agenda-links.md), [task 0003](../done/0003-stable-type-and-readable-urls.md), `event_path_segment` in `drizzle/0003_event_paths.sql`, `reservePaths` in `src/server/event-paths.ts`, historical-path redirect in `src/pages/[org]/[slug]/[...date].astro`
 
 WhatsApp previews for `/dr-mesut-suzen-hocamızın-dersleri/dalil-al-talib` keep losing their image. The address contains `ı`, which WhatsApp handles badly when pasted raw. `event_path_segment` folds Latin accents but deliberately keeps every other letter, so Arabic and letters such as `ı` and `ʿ` reach public addresses.
 
@@ -48,16 +48,18 @@ Dated occurrence links (`/<org>/<slug>/YYYY-MM-DD`, `.ics`) follow their parent 
 
 ## Remaining
 
-- [ ] Query production `event_paths` and `organisations` for the complete list, including withdrawn and historical rows, and replace the table above if it differs
-- [ ] Write failing tests: ASCII-only output, `ı`, `ʿ`, Arabic-only title, accents, reserved names, UUID-shaped titles, and the existing Arabic path tests (`tests/publishing.spec.ts`, `tests/preview.spec.ts`) updated
-- [ ] New migration replacing `event_path_segment`, re-addressing non-safe event and organiser paths, and keeping old paths as history
-- [ ] Check redirects: old event address, old organiser address, dated occurrence links, `/og/...` and `.ics` for the old address
-- [ ] Decide whether the historical redirect should be 301 instead of 302
-- [ ] README note on the address rules; new decision superseding the Arabic part of 0004
-- [ ] Run the full test suite and CI, then deploy and verify old and new links live
-- [ ] Re-share the Dalil al-Talib link in WhatsApp and check the preview image holds
+- [ ] Query production `event_paths` and `organisations` for the complete list, including withdrawn and historical rows, and replace the table above if it differs (needs the user's approval; do before the rollout)
+- [x] Write failing tests: ASCII-only output, `ı`, `ʿ`, Arabic-only title, accents, reserved names, UUID-shaped titles, and the existing Arabic path tests (`tests/publishing.spec.ts`, `tests/preview.spec.ts`) updated
+- [x] New migration replacing `event_path_segment`, re-addressing non-safe event and organiser paths, and keeping old paths as history (`drizzle/0016_url_safe_paths.sql`)
+- [x] Check redirects: old event address, old organiser address, dated occurrence links, `/og/...` and `.ics` for the old address
+- [x] Decide whether the historical redirect should be 301 instead of 302 (stays 302, see decision 0019)
+- [x] README note on the address rules; new decision 0019 replacing the Arabic part of 0004
+- [x] Run the full test suite locally (`npm test`, `npx playwright test`, `npm run check`)
+- [ ] Production rollout (needs the user's approval): take a database backup, run `npm run db:migrate` through the normal deploy, then verify live: the three non-safe addresses redirect (302) to the new ones, the new addresses return 200 with `og:url` and `og:image` in plain ASCII, `agenda.ics` still has 62 UIDs with unchanged UIDs, the homepage links use the new addresses, and CI is green
+- [ ] Re-share the Dalil al-Talib link in WhatsApp and check the preview image holds (the user does this after the rollout)
 - [ ] Optional: long-lived caching (`immutable`) for `/og/...` images, as a separate change
 
 ## Scratchpad
 
 - Sonnet 5.5: created task after the user approved the design. Confirmed the old path of an event already redirects (302) through `byPath` when `event_paths.position` is null. Inventory taken from the homepage and archive HTML: 21 events, 3 not URL-safe.
+- Sonnet 5.5: Task 3 docs. Added README note on address rules and decision 0019 (0004 stays accepted, gets an `Extended by` link). Decision notes that 3 of 21 events moving (two under the Dr. Mesut organiser, the jamaʿah event) is the expected production effect. Added the missing dated old cover test (`/og<old>/<date>.jpg` gives 302 keeping the date, target is image/jpeg); it passed at once, as the route already handled it. Moved the task to `in-progress` because the production rollout and the WhatsApp re-share are still open and need the user's approval. Not touched: production database, deploy.

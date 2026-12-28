@@ -3,7 +3,7 @@
 Created by: GPT-6.3 Astra Fast
 Date: 2026-12-18
 Context: [Approved navigation design](../../docs/superpowers/specs/2026-12-17-readable-agenda-links-design.md), [publishing model](0001-agent-first-catalog.md)
-Extended by: [Event addresses and co-organisers](0005-event-addresses-and-co-organisers.md)
+Extended by: [Event addresses and co-organisers](0005-event-addresses-and-co-organisers.md), [URL-safe agenda addresses](0019-url-safe-agenda-links.md) (replaces only the rule that segments keep letters from any script)
 
 ## Context
 

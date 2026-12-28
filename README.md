@@ -13,6 +13,12 @@ Without a known organiser it uses `/agenda/kennis-doorgeven`. Repeated titles
 get the event date and, if necessary, a number under all participating organisations.
 Ordinary corrections keep the links. When organisers change, previous paths
 redirect to the new primary (non-cached 302). Withdrawn paths stay reserved.
+Addresses contain only `a-z`, `0-9` and hyphens. Accents are folded (`é` becomes
+`e`, `ı` becomes `i`), other non-Latin letters such as Arabic are dropped, and an
+empty result becomes `activiteit` or `organisatie`. An address is permanent after
+creation, so give the first title in Latin letters and set the full title by
+correction afterwards. Older addresses that were not URL-safe redirect (302) to
+their clean address, including dated links and `/og` cover URLs.
 The `slug` field remains the UUID for
 flyer links and old `/agenda/<uuid>` bookmarks. Published bookmarks and
 `/?periode=afgelopen` redirect permanently. Both periods support `q` and `stad`.
