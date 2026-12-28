@@ -3,7 +3,7 @@
 Created by: Sonnet 5.5
 Date: 2026-12-28
 Context: [Task 0081](../../tasks/in-progress/0081-url-safe-agenda-links.md), `event_path_segment` in `drizzle/0016_url_safe_paths.sql`
-Supersedes: [0004](0004-readable-agenda-links.md), only the rule that address segments keep letters from any script
+Extends: [0004](0004-readable-agenda-links.md)
 
 ## Context
 
@@ -11,11 +11,11 @@ Supersedes: [0004](0004-readable-agenda-links.md), only the rule that address se
 
 ## Decision
 
-Every public address uses only `a-z`, `0-9` and hyphens. `event_path_segment` folds accents as before, folds letters that do not decompose (`ı`, `ß`, `ø`, `ł`, `đ`, `æ`, `œ`), turns every other run of characters into one hyphen and drops non-Latin letters. It no longer depends on the database locale. An empty result falls back to `activiteit` or `organisatie`. Event and organiser addresses use the same function.
+Every public address uses only `a-z`, `0-9` and hyphens. This replaces the earlier handling of letters in address segments (keeping non-Latin letters, from migration `0003`); the rest of 0004 stays in force and 0004 stays accepted. `event_path_segment` folds accents as before, folds letters that do not decompose (`ı`, `ß`, `ø`, `ł`, `đ`, `æ`, `œ`), turns every other run of characters into one hyphen and drops non-Latin letters. It no longer depends on the database locale. An empty result falls back to `activiteit` or `organisatie`. Event and organiser addresses use the same function.
 
 Migration `0016_url_safe_paths.sql` moves only addresses that are not URL-safe. The old path stays in `event_paths` without a position as history and redirects (302) to the current address, also with a date and for `/og` cover URLs. Safe addresses never change. The rest of 0004 stays in force: the permanence of addresses, the `/agenda/<event-slug>` fallback, and the UUID links.
 
-On 2026-12-28 the live agenda and archive held 21 events, of which 3 had a non-safe address: two under the organiser `Dr. Mesut Süzen Hocamızın Dersleri` and the event with `ʿ` in its title (jamaʿah). Those three moving, and nothing else, is the expected effect in production. The migration run must report the old-to-new mapping.
+On 2026-12-28 the publicly visible events in the live agenda and archive numbered 21, of which 3 had a non-safe address: two under the organiser `Dr. Mesut Süzen Hocamızın Dersleri` and the event with `ʿ` in its title (jamaʿah). Those three are the expected visible effect in production, but the migration moves every unsafe active row, including withdrawn or hidden events that the public pages do not show. The old-to-new mapping must therefore be read from production `event_paths` and `organisations` before and after the migration, and the run must report it.
 
 ## Alternatives considered
 
