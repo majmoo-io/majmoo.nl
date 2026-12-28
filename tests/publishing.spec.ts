@@ -382,6 +382,16 @@ test('a historical address redirects to the current one, also with a date, and k
   const datedCover = await request.get(`/og${encodeURI(old)}/${date}.jpg`);
   expect(datedCover.status()).toBe(200);
   expect(datedCover.headers()['content-type']).toBe('image/jpeg');
+
+  // Calendar downloads only exist for upcoming lessons, so use a future event.
+  const upcoming = await createEvent(request, { title: `Oud ${randomUUID()}`, date: '2099-01-01' });
+  const oldUpcoming = `/agenda/oud-ʿpad-${upcoming.key}`;
+  await db.insert(eventPaths).values({ path: oldUpcoming, eventKey: upcoming.key, position: null });
+  const calendar = await request.get(`${encodeURI(oldUpcoming)}/2099-01-01.ics`);
+  expect(calendar.status()).toBe(200);
+  expect(calendar.headers()['content-type']).toContain('text/calendar');
+  const url = (await calendar.text()).match(/^URL:(.+)$/m)?.[1]?.trim();
+  expect(new URL(url!).pathname).toBe(new URL(upcoming.url).pathname);
 });
 
 test('one series key controls exceptions, confirmation, lookup by actual date and stopping', async ({ request }) => {

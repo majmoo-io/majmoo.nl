@@ -25,6 +25,9 @@ DECLARE
   chosen jsonb;
   attempt integer;
 BEGIN
+  -- Same lock as reservePaths, so a concurrent publication cannot claim a path mid-move.
+  PERFORM pg_advisory_xact_lock(hashtext('majmoo.event-paths'));
+
   FOR organisation IN SELECT id, slug, name FROM organisations
     WHERE slug !~ '^[a-z0-9-]+$' ORDER BY id
   LOOP
