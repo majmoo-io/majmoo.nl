@@ -53,7 +53,7 @@ Dated occurrence links (`/<org>/<slug>/YYYY-MM-DD`, `.ics`) follow their parent 
 - [x] New migration replacing `event_path_segment`, re-addressing non-safe event and organiser paths, and keeping old paths as history (`drizzle/0016_url_safe_paths.sql`)
 - [x] Check redirects: old event address, old organiser address, dated occurrence links, `/og/...` and `.ics` for the old address
 - [x] Decide whether the historical redirect should be 301 instead of 302 (stays 302, see decision 0019)
-- [x] README note on the address rules; new decision 0019 replacing the Arabic part of 0004
+- [x] README note on the address rules; new decision 0019 extending 0004 and replacing its earlier handling of letters
 - [x] Run the full test suite locally (`npm test`, `npx playwright test`, `npm run check`)
 - [x] Final review fixes: decision 0019 claim about the 3 events and header (`Extends`), advisory lock in migration 0016, dated `.ics` of an old address tested
 - [ ] Production rollout (needs the user's approval): take a database backup, run `npm run db:migrate` through the normal deploy, then verify live: the three non-safe addresses redirect (302) to the new ones, the new addresses return 200 with `og:url` and `og:image` in plain ASCII, `agenda.ics` still has 62 UIDs with unchanged UIDs, the homepage links use the new addresses, and CI is green
